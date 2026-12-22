@@ -7,7 +7,7 @@
   import Icon from "./Icon.svelte";
 
   /** Modelo 3D do aparelho em exibição. O motor 3D e o arquivo só são carregados aqui. */
-  let { device, model, onpick, onfail }: { device: Device; model: Model; onpick: (g: Group) => void; onfail: () => void } = $props();
+  let { device, model, small = false, onpick, onfail }: { device: Device; model: Model; /** Palco estreito: ficam só os botões essenciais; roda e duplo clique fazem o resto. */ small?: boolean; onpick: (g: Group) => void; onfail: () => void } = $props();
   let view = $state.raw<View | null>(null);
   let open = $state(false);
   let zoom = $state(1);
@@ -45,12 +45,12 @@
 <div class="m3">
   <canvas use:mount tabindex="0" aria-label={t("Modelo 3D de {n}. Arraste ou use as setas para girar.", { n: device.model })}></canvas>
   {#if !view}<p class="wait dim" role="status">{t("Preparando o modelo 3D")}</p>{/if}
-  {#if view}<p class="name" class:dim={!info} aria-live="polite">{info ? name : t("Arraste para girar")}</p>{/if}
-  <div class="tools">
-    <button class="btn" aria-pressed={open} disabled={!view} onclick={() => (open = !open)}>{open ? t("Juntar peças") : t("Separar peças")}</button>
-    <button class="btn icon" aria-label={t("Voltar à posição inicial")} title={t("Voltar à posição inicial")} disabled={!view} onclick={() => view?.home()}><Icon name="undo" size={18} /></button>
-    {#if zoom > 1}<button class="btn icon" aria-label={t("Afastar")} title={t("Afastar")} onclick={() => view?.zoom(1 / 1.5)}><Icon name="minimize" size={18} /></button>{/if}
-    <button class="btn icon" aria-label={t("Aproximar")} title={t("Aproximar")} disabled={!view || zoom >= 4} onclick={() => view?.zoom(1.5)}><Icon name="plus" size={18} /></button>
+  {#if view && (info || !small)}<p class="name" class:dim={!info} aria-live="polite">{info ? name : t("Arraste para girar")}</p>{/if}
+  <div class="tools" class:small>
+    <button class="btn" aria-pressed={open} disabled={!view} onclick={() => (open = !open)}>{#if small}{open ? t("Juntar") : t("Separar")}{:else}{open ? t("Juntar peças") : t("Separar peças")}{/if}</button>
+    <button class="btn icon more" aria-label={t("Voltar à posição inicial")} title={t("Voltar à posição inicial")} disabled={!view} onclick={() => view?.home()}><Icon name="undo" size={18} /></button>
+    {#if zoom > 1}<button class="btn icon more" aria-label={t("Afastar")} title={t("Afastar")} onclick={() => view?.zoom(1 / 1.5)}><Icon name="minimize" size={18} /></button>{/if}
+    <button class="btn icon more" aria-label={t("Aproximar")} title={t("Aproximar")} disabled={!view || zoom >= 4} onclick={() => view?.zoom(1.5)}><Icon name="plus" size={18} /></button>
   </div>
 </div>
 
@@ -60,5 +60,6 @@
   canvas:active { cursor: grabbing; }
   .wait { place-self: center; }
   .name { position: absolute; top: 10px; left: 50%; translate: -50% 0; max-width: 90%; pointer-events: none; text-align: center; }
+  .small .more { display: none; }
   .tools { position: absolute; right: 0; bottom: 0; display: flex; gap: 6px; }
 </style>

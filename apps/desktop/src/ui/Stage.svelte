@@ -37,6 +37,7 @@
   let canvas: HTMLCanvasElement;
   let zoom = $state(1);
   let failed = $state(false);
+  let wide = $state(0);
   type Rect = { x: number; y: number; w: number; h: number };
   let img = $state<Rect | null>(null);
   let size = $state({ w: 0, h: 0 });
@@ -147,7 +148,7 @@
   $effect(() => { if (img && box) lightOn(box, toneOf(device), 0.8); });
 </script>
 
-<div class="stage" bind:this={box} use:watch onpointermove={glow} onpointerleave={calm} onwheel={wheel} role="presentation">
+<div class="stage" bind:this={box} bind:clientWidth={wide} use:watch onpointermove={glow} onpointerleave={calm} onwheel={wheel} role="presentation">
   <span class="floor" class:off={solid} style:left={img ? `${img.x - img.w * 0.05}px` : "0"} style:width={img ? `${img.w * 1.1}px` : "0"} style:top={img ? `${img.y + img.h - 14}px` : "0"}></span>
   <div class="pic" class:off={solid} data-art={device.id} bind:this={pan}>
     <DeviceArt kind={device.kind} finish={device.finish} layout={device.layout} vendor={device.vendor} model={device.model} large bind:isPhoto />
@@ -159,9 +160,9 @@
   {#each tags as l (l.g)}
     <button class="btn icon tag" class:on={active === l.g} use:chip style:left={`${l.tx - 19}px`} style:top={`${l.ty - 19}px`} title={t(TAG[l.g]![1])} aria-label={t("Ir para {g}", { g: t(TAG[l.g]![1]) })} onclick={() => onpick(l.g)}><Icon name={TAG[l.g]![0]} size={18} /></button>
   {/each}
-  {#if solid && model}<Model3D {device} {model} {onpick} onfail={() => { failed = true; solid = false; }} />{/if}
+  {#if solid && model}<Model3D {device} {model} small={wide < 330} {onpick} onfail={() => { failed = true; solid = false; }} />{/if}
   <div class="zoom">
-    {#if model && !failed}<button class="btn" aria-pressed={solid} onclick={() => turn(!solid)}>{solid ? t(photosOf(device).length ? "Ver a foto" : "Ver a ilustração") : t("Girar em 3D")}</button>{/if}
+    {#if model && !failed}<button class="btn" aria-pressed={solid} onclick={() => turn(!solid)}>{solid ? t(photosOf(device).length ? "Ver a foto" : "Ver ilustração") : t("Girar em 3D")}</button>{/if}
     {#if !solid}
       {#if zoom > 1}<button class="btn icon" aria-label={t("Afastar")} title={t("Afastar")} onclick={() => scale(zoom / 1.5)}><Icon name="minimize" size={18} /></button>{/if}
       <button class="btn icon" aria-label={t("Aproximar")} title={t("Aproximar")} disabled={zoom >= 3} onclick={() => scale(zoom * 1.5)}><Icon name="plus" size={18} /></button>
