@@ -110,11 +110,16 @@ pub struct HidppState {
     pub lod: u8,
     pub rate: u8,
     pub asleep: bool,
+    /// Recurso que passa a responder com erro.
+    pub broken: u16,
     slot: u8,
 }
 pub type HidppHandle = Arc<Mutex<HidppState>>;
 
-const NAME: &[u8] = b"PRO X SUPERLIGHT 2";
+/// O nome, os recursos e os códigos são os de um PRO X SUPERLIGHT 2 real (leitura publicada pelo Solaar).
+const NAME: &[u8] = b"PRO X 2";
+/// Páginas de 13 bytes como as do aparelho: um valor pode ficar partido entre duas delas.
+pub const DPI_LIST: [u16; 16] = [100, 0xE001, 200, 0xE002, 500, 0xE005, 1000, 0xE00A, 2000, 0xE014, 5000, 0xE032, 10000, 0xE064, 32000, 0];
 const FEATURES: [u16; 6] = [0x0003, 0x0005, 0x1004, 0x2202, 0x8061, 0x8100];
 
 impl Model for HidppState {
@@ -126,9 +131,9 @@ impl Model for HidppState {
         if m[0] == 0x10 && m[1] == 0xFF && self.slot != 0xFF {
             let ok = |b: &[u8]| vec![pad(&[&[0x11, 0xFF, m[2], m[3], m[4]], b].concat(), 20)];
             return match (m[3], m[4]) {
-                (0xB5, 0x20) => ok(&[0, 0, 0, 0, 0, 0, 2]),
+                (0xB5, 0x20) => ok(&[0, 8, 0x40, 0xA9, 0, 0, 2]),
                 (0xB5, 0x30) => ok(&[0xAA, 0xBB, 0xCC, 0xDD]),
-                (0xB5, 0x40) => ok(&[&[10], &b"SUPERLIGHT"[..]].concat()),
+                (0xB5, 0x40) => ok(&[&[NAME.len() as u8], NAME].concat()),
                 _ => vec![vec![0x10, 0xFF, 0x8F, m[2], m[3], 3, 0]],
             };
         }
@@ -138,6 +143,9 @@ impl Model for HidppState {
         let p = &m[4..];
         let func = m[3] >> 4;
         let feat = if m[2] == 0 { 0 } else { FEATURES.get(m[2] as usize - 1).copied().unwrap_or(0xFFFF) };
+        if feat != 0 && feat == self.broken {
+            return vec![pad(&[0x11, m[1], 0xFF, m[2], m[3], 5], 20)];
+        }
         let r: Vec<u8> = match (feat, func) {
             (0, 0) => {
                 let id = u16::from_be_bytes([p[0], p[1]]);
@@ -151,14 +159,18 @@ impl Model for HidppState {
             (0x1004, 1) => vec![76, 4, 0, 0],
             (0x2202, 1) => vec![0, 0, 3],
             (0x2202, 2) => {
-                let l = [100u16, 0xE000 | 50, 32000, 0];
-                [vec![p[0], p[1], p[2]], l.iter().flat_map(|v| v.to_be_bytes()).collect()].concat()
+                let l: Vec<u8> = DPI_LIST.iter().flat_map(|v| v.to_be_bytes()).collect();
+                [vec![p[0], p[1], p[2]], l.chunks(13).nth(p[2] as usize).unwrap_or(&[]).to_vec()].concat()
             }
             (0x2202, 5) => {
                 let (x, y) = (self.dpi_x.to_be_bytes(), self.dpi_y.to_be_bytes());
                 vec![0, x[0], x[1], 3, 0x20, y[0], y[1], 3, 0x20, self.lod]
             }
             (0x2202, 6) => {
+                let steps = crate::hidpp::parse_dpi(&DPI_LIST.iter().flat_map(|v| v.to_be_bytes()).collect::<Vec<_>>());
+                if !steps.contains(&u16::from_be_bytes([p[1], p[2]])) {
+                    return vec![pad(&[0x11, m[1], 0xFF, m[2], m[3], 2], 20)];
+                }
                 if !self.onboard {
                     self.dpi_x = u16::from_be_bytes([p[1], p[2]]);
                     self.dpi_y = u16::from_be_bytes([p[3], p[4]]);
@@ -186,16 +198,15 @@ impl Model for HidppState {
 }
 
 fn hidpp(slot: u8, pid: u16) -> (SimOpener, Vec<HidIface>, HidppHandle) {
-    let st = HidppState { onboard: true, dpi_x: 800, dpi_y: 800, lod: 0, rate: 3, asleep: false, slot };
+    let st = HidppState { onboard: true, dpi_x: 800, dpi_y: 800, lod: 0, rate: 3, asleep: false, broken: 0, slot };
     let (o, h) = SimOpener::new(st);
     (o, vec![iface(0x046D, pid, 0xFF00, 1, 2), iface(0x046D, pid, 0xFF00, 2, 2)], h)
 }
 pub fn superlight2() -> (SimOpener, Vec<HidIface>, HidppHandle) {
     hidpp(0xFF, 0xC09B)
 }
-pub fn lightspeed_receiver() -> (SimOpener, Vec<HidIface>) {
-    let (o, i, _) = hidpp(1, 0xC54D);
-    (o, i)
+pub fn lightspeed_receiver() -> (SimOpener, Vec<HidIface>, HidppHandle) {
+    hidpp(1, 0xC54D)
 }
 
 // Razer -------------------------------------------------------------------------------------------

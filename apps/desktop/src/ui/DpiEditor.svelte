@@ -32,7 +32,7 @@
     const move = (ev: PointerEvent) => {
       const raw = min * (max / min) ** Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width));
       // Shift afina o ajuste ao passo do sensor.
-      setX(i, raw >= 1000 && !ev.shiftKey ? Math.round(raw / 100) * 100 : raw);
+      setX(i, ev.shiftKey ? raw : raw >= 1000 ? Math.round(raw / 100) * 100 : Math.round(raw / 10) * 10);
     };
     el.addEventListener("pointermove", move);
     el.addEventListener("lostpointercapture", () => { held = -1; el.removeEventListener("pointermove", move); }, { once: true });
@@ -41,7 +41,7 @@
     const d = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 10, PageDown: -10 }[e.key];
     if (!d) return;
     e.preventDefault();
-    setX(i, value.stages[i]!.x + d * step);
+    setX(i, value.stages[i]!.x + d * Math.max(step, 10));
   }
   function add() {
     const last = value.stages.at(-1)!;

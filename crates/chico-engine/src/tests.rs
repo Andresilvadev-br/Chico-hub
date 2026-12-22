@@ -156,7 +156,7 @@ fn mouse_is_read_written_and_restored() {
 
 #[test]
 fn receiver_children_are_devices() {
-    let (o, i) = sim::lightspeed_receiver();
+    let (o, i, _) = sim::lightspeed_receiver();
     let l = lab(o, i, "USB Receiver");
     let s = l.e.snapshot();
     let d = &s["devices"][0];
@@ -430,4 +430,24 @@ fn photos_outside_the_catalog_are_refused() {
     for u in ["https://www.deluxworld.com/outra.png", "https://exemplo.com/a.png", "file:///etc/passwd"] {
         assert!(matches!(call(&l, "photo.fetch", json!({"url": u})), Err(Error::Untrusted(_))), "{u}");
     }
+}
+
+#[test]
+fn mouse_that_wakes_up_is_read_without_replugging() {
+    let (o, i, h) = sim::lightspeed_receiver();
+    h.lock().asleep = true;
+    let l = lab(o, i, "USB Receiver");
+    let d = first(&l);
+    assert_eq!((d["kind"].as_str(), d["model"].as_str(), d["connected"].as_bool()), (Some("mouse"), Some("PRO X SUPERLIGHT 2"), Some(false)));
+    let mut tries = BTreeMap::new();
+    l.e.wake(&mut tries);
+    assert_eq!(first(&l)["connected"], false);
+    h.lock().asleep = false;
+    l.e.wake(&mut tries);
+    let d = first(&l);
+    assert_eq!((d["connected"].as_bool(), d["battery"]["percent"].as_u64()), (Some(true), Some(76)));
+    // Um valor que o sensor não tem vira o vizinho aceito, sem erro.
+    let r = call(&l, "devices.apply", json!({"device": d["id"], "values": {"dpi": {"active": 0, "stages": [{"x": 1603, "y": 1603}]}, "polling_rate": 2000}})).unwrap();
+    assert_eq!((value(&r, "dpi")["stages"][0]["x"].as_u64(), value(&r, "polling_rate").as_u64()), (Some(1600), Some(2000)));
+    assert!(!h.lock().onboard);
 }

@@ -45,7 +45,7 @@ LOGITECH = {
     "pro-x-superlight-wireless-mouse": ["PRO X SUPERLIGHT", "PRO X Wireless"],
     "pro-x-tkl-wireless-keyboard": ["PRO X TKL", "PRO X TKL LIGHTSPEED"],
     "pro-x-wireless-headset": ["PRO X Wireless Gaming Headset"],
-    "pro-x2-superlight-wireless-mouse": ["PRO X SUPERLIGHT 2", "PRO X 2 SUPERLIGHT"],
+    "pro-x2-superlight-wireless-mouse": ["PRO X SUPERLIGHT 2", "PRO X 2 SUPERLIGHT", "PRO X 2"],
     "pro-x3-superstrike-mouse": ["PRO X3 SUPERSTRIKE"],
 }
 COLORS = {"white": "white", "offwhite": "white", "black": "black", "carbon": "black", "lilac": "lilac", "purple": "lilac", "blue": "blue", "mint": "green", "pink": "pink", "magenta": "pink", "red": "red"}

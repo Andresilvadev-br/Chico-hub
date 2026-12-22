@@ -9,24 +9,35 @@ export interface Variant { color: string; url: string }
 interface Entry { vendor: string; names: string[]; page: string; kind?: string; background: string; variants: Variant[] }
 
 const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, "");
-const index = new Map<string, Entry>();
+const index = new Map<string, Entry[]>();
 /** Fotos com vãos vazados. Vale o tipo do produto fotografado: o Windows pode chamar um headset de microfone. */
 const hollow = new Set<string>();
 const large = (url: string) => url.replace(/([?&]width=)\d+/, (_, k) => `${k}2400`).replace(/\/w_\d+,c_limit/, "/w_2400,c_limit");
 for (const e of catalog.photos as Entry[]) {
-  for (const n of e.names) index.set(`${norm(e.vendor)}|${norm(n)}`, e);
+  for (const n of e.names) {
+    const k = `${norm(e.vendor)}|${norm(n)}`;
+    index.set(k, [...(index.get(k) ?? []), e]);
+  }
   if (/headset|headphone/.test(e.kind ?? e.page)) for (const v of e.variants) hollow.add(large(v.url));
 }
 
+const typed = (e: Entry) => e.kind ?? /headset|mouse|keyboard/.exec(e.page)?.[0];
+const INPUT = new Set(["mouse", "keyboard"]);
+/** Há nomes repetidos: "PRO X 2" é um mouse e também um headset. O Windows confunde headset com microfone, mas não com mouse. */
+const fits = (e: Entry, kind?: string) => {
+  const k = typed(e);
+  return !k || !kind || (INPUT.has(k) || INPUT.has(kind) ? k === kind : true);
+};
+
 /** Só vale nome igual ao do catálogo: foto de modelo parecido seria informação errada. */
-export function photosOf(d: Pick<Device, "vendor" | "model">): Variant[] {
+export function photosOf(d: Pick<Device, "vendor" | "model"> & { kind?: string }): Variant[] {
   const v = norm(d.vendor);
   const code = v === "redragon" ? d.model.match(/\b[KMHGS]\d{3}[A-Z]?(-[A-Z]{1,3})?\b/i)?.[0] : undefined;
-  return (index.get(`${v}|${norm(d.model)}`) ?? (code ? index.get(`${v}|${norm(code)}`) : undefined))?.variants ?? [];
+  const find = (n: string) => index.get(`${v}|${norm(n)}`)?.find((e) => fits(e, d.kind))?.variants;
+  return find(d.model) ?? (code ? find(code) : undefined) ?? [];
 }
 
 const BRANDS: Record<string, string> = { logitech: "Logitech", hyperx: "HyperX", redragon: "Redragon", attackshark: "Attack Shark", atk: "ATK", vxe: "VXE", delux: "Delux" };
-const typed = (e: Entry) => e.kind ?? /headset|mouse|keyboard/.exec(e.page)?.[0];
 /** Modelos com foto, para quem precisa dizer qual é o seu. */
 export const knownModels = (kind: string): string[] =>
   [...new Set((catalog.photos as Entry[]).filter((e) => typed(e) === (kind === "headphones" ? "headset" : kind)).map((e) => `${BRANDS[e.vendor] ?? e.vendor} ${e.names[0]}`))].sort((a, b) => a.localeCompare(b, "pt", { numeric: true }));
@@ -58,7 +69,7 @@ export function learnTone(url: string, img: HTMLImageElement) {
   }
   tones.set(url, n && w / n > 26 ? `rgb(${Math.round(r / w)} ${Math.round(g / w)} ${Math.round(b / w)})` : "");
 }
-export function toneOf(d?: Pick<Device, "vendor" | "model" | "finish">): string | undefined {
+export function toneOf(d?: Pick<Device, "vendor" | "model" | "kind" | "finish">): string | undefined {
   const v = d ? photosOf(d) : [];
   return tones.get((v.find((x) => x.color === d!.finish) ?? v[0])?.url ?? "") || undefined;
 }

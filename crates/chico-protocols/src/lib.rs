@@ -59,6 +59,10 @@ pub trait Driver: Send {
         Ok(None)
     }
     fn controls(&mut self) -> Result<Vec<Control>>;
+    /// Aproxima o pedido do valor que o aparelho aceita, quando os valores aceitos não têm passo fixo.
+    fn fit(&mut self, _id: &str, value: &Value) -> Result<Value> {
+        Ok(value.clone())
+    }
     /// Recebe apenas valores que passaram por `Control::validate`.
     fn set(&mut self, id: &str, value: &Value) -> Result<()>;
     fn zones(&mut self) -> Result<Vec<Zone>> {

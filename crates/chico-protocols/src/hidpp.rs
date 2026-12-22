@@ -12,8 +12,19 @@ use std::time::{Duration, Instant};
 
 const SHORT: u8 = 0x10;
 const LONG: u8 = 0x11;
-/// Identifica as nossas requisições entre respostas destinadas a outros programas.
-const SW_ID: u8 = 0x0C;
+/// Prazo de resposta. O rádio é rápido, mas um mouse saindo do modo de economia demora mais.
+const WAIT: Duration = Duration::from_millis(1200);
+
+/// Nome de venda pelo código do próprio aparelho (sem fio ou USB). Alguns se apresentam com um nome
+/// curto que é igual ao de outro produto: o SUPERLIGHT 2 diz "PRO X 2", que também é um headset.
+/// Códigos conferidos em leituras de aparelhos reais publicadas pelo Solaar.
+fn retail(codes: &[u16]) -> Option<&'static str> {
+    codes.iter().find_map(|c| match c {
+        0x40A9 | 0xC09B => Some("PRO X SUPERLIGHT 2"),
+        0x4093 | 0xC094 => Some("PRO X SUPERLIGHT"),
+        _ => None,
+    })
+}
 
 mod feat {
     pub const DEVICE_INFO: u16 = 0x0003;
@@ -36,10 +47,15 @@ pub fn is_hidpp(i: &HidIface) -> bool {
     (i.usage_page == 0xFF00 && matches!(i.usage, 1 | 2)) || (i.usage_page == 0xFF43 && i.usage & 0xFF == 0x02)
 }
 
+const BUSY: &str = "ocupado";
+
 pub struct Link {
     long: Box<dyn HidIo>,
     /// No Windows cada tamanho de relatório é uma coleção separada.
     short: Option<Box<dyn HidIo>>,
+    /// Muda a cada pedido (8–15): uma resposta atrasada não é confundida com a do pedido seguinte,
+    /// nem a resposta destinada a outro programa com a nossa.
+    sw: u8,
 }
 
 impl Link {
@@ -48,15 +64,27 @@ impl Link {
             (i.usage_page == 0xFF00 && i.usage == 2) || (i.usage_page == 0xFF43 && i.usage & 0xFF == 2)
         })?;
         let short = ifaces.iter().find(|i| i.usage_page == 0xFF00 && i.usage == 1 && i.interface == long.interface);
-        Ok(Link { long: opener.open(long)?, short: short.map(|i| opener.open(i)).transpose()? })
+        Ok(Link { long: opener.open(long)?, short: short.map(|i| opener.open(i)).transpose()?, sw: 0x0B })
     }
 
     fn call(&mut self, dev: u8, index: u8, func: u8, params: &[u8]) -> Result<Vec<u8>> {
+        // Ocupado: o aparelho pede para tentar de novo.
+        for _ in 0..2 {
+            match self.once(dev, index, func, params) {
+                Err(Error::Device(e)) if e == BUSY => std::thread::sleep(Duration::from_millis(60)),
+                r => return r,
+            }
+        }
+        self.once(dev, index, func, params).map_err(|e| if matches!(&e, Error::Device(m) if m == BUSY) { Error::Timeout } else { e })
+    }
+
+    fn once(&mut self, dev: u8, index: u8, func: u8, params: &[u8]) -> Result<Vec<u8>> {
+        self.sw = 8 | (self.sw + 1) & 7;
         let mut m = [0u8; 20];
-        m[..4].copy_from_slice(&[LONG, dev, index, (func << 4) | SW_ID]);
+        m[..4].copy_from_slice(&[LONG, dev, index, (func << 4) | self.sw]);
         m[4..4 + params.len()].copy_from_slice(params);
         self.long.write(&m)?;
-        let deadline = Instant::now() + Duration::from_millis(600);
+        let deadline = Instant::now() + WAIT;
         let mut b = [0u8; 64];
         loop {
             let left = deadline.saturating_duration_since(Instant::now()).as_millis() as i32;
@@ -76,13 +104,15 @@ impl Link {
                 Err(e) => return Err(e),
             };
             let r = &b[..n];
-            if n < 7 || r[1] != dev {
+            // Por Bluetooth a conexão direta (FF) responde como 00.
+            if n < 7 || (r[1] != dev && !(dev == 0xFF && r[1] == 0)) {
                 continue;
             }
             // Erro HID++ 2.0 (0xFF) ou 1.0 (0x8F) referente a esta chamada.
             if (r[2] == 0xFF || r[2] == 0x8F) && r[3] == index && r[4] == m[3] {
                 return Err(match (r[2], r[5]) {
-                    (0x8F, 0x01 | 0x08 | 0x09) | (0xFF, 0x05) => Error::Timeout,
+                    (0x8F, 0x01 | 0x08 | 0x09) => Error::Timeout,
+                    (0xFF, 0x08) => Error::Device(BUSY.into()),
                     (_, code) => Error::Device(format!("{} (HID++ {code:#04x})", tr("o dispositivo recusou o comando"))),
                 });
             }
@@ -167,6 +197,9 @@ pub fn paired(ifaces: &[HidIface], opener: &dyn HidOpener, bolt: bool) -> Result
         } else {
             link.register(true, 0xB5, [0x30 + slot - 1, 0, 0]).ok().and_then(|s| s.get(1..5).map(hexs))
         };
+        // O código sem fio diz qual é o modelo mesmo com o aparelho dormindo.
+        let code = if bolt { info.get(2..4).map(|c| u16::from_le_bytes([c[0], c[1]])) } else { info.get(3..5).map(|c| be(c, 0)) };
+        let name = code.and_then(|c| retail(&[c])).map(str::to_string).or(name);
         // Ping HID++ 2.0: root.getProtocolVersion.
         let online = link.call(slot, 0, 1, &[0, 0, 0x5A]).is_ok_and(|r| r.get(2) == Some(&0x5A));
         out.push(Paired { slot, name, kind, online, unit });
@@ -211,6 +244,20 @@ impl Hidpp {
         Ok(h)
     }
 
+    /// Falha de um recurso isolado vira ausência. Sem resposta, confere se o aparelho ainda está lá.
+    fn soft<T>(&mut self, r: Result<T>) -> Result<Option<T>> {
+        match r {
+            Ok(v) => return Ok(Some(v)),
+            Err(Error::Timeout) => {
+                self.link.call(self.dev, 0, 1, &[0, 0, 0x5A])?;
+                log::warn!("HID++: um recurso não respondeu");
+            }
+            Err(Error::Disconnected) => return Err(Error::Disconnected),
+            Err(e) => log::warn!("HID++: {e}"),
+        }
+        Ok(None)
+    }
+
     fn feature(&mut self, id: u16) -> Result<Option<u8>> {
         if let Some(i) = self.index.get(&id) {
             return Ok(*i);
@@ -234,7 +281,9 @@ impl Hidpp {
             return Ok(l.clone());
         }
         let ext = self.feature(feat::DPI_EXT)?.is_some();
-        let mut raw = vec![];
+        // A lista é um fluxo de bytes: um valor pode começar numa página e terminar na seguinte.
+        let mut raw: Vec<u8> = vec![];
+        let mut last = vec![];
         for page in 0..32u8 {
             let (r, skip) = if ext {
                 (self.call(feat::DPI_EXT, 2, &[0, 0, page])?, 3)
@@ -242,10 +291,15 @@ impl Hidpp {
                 (self.call(feat::DPI, 1, &[0, 0, page])?, 1)
             };
             let body = r.get(skip..).unwrap_or(&[]);
-            raw.extend_from_slice(&body[..body.len() & !1]);
+            // Sensor que ignora o número da página devolve sempre a mesma.
+            if !ext && body == last {
+                break;
+            }
+            raw.extend_from_slice(body);
             if raw.as_chunks::<2>().0.contains(&[0, 0]) {
                 break;
             }
+            last = body.to_vec();
         }
         let l = parse_dpi(&raw);
         if l.is_empty() {
@@ -269,6 +323,112 @@ impl Hidpp {
             self.call(feat::ONBOARD, 1, &[2])?;
         }
         Ok(())
+    }
+
+    fn name(&mut self) -> Result<Option<String>> {
+        let len = self.call(feat::NAME, 0, &[])?.first().copied().unwrap_or(0) as usize;
+        let mut name = vec![];
+        while name.len() < len {
+            let r = self.call(feat::NAME, 1, &[name.len() as u8])?;
+            if r.is_empty() {
+                break;
+            }
+            name.extend_from_slice(&r[..r.len().min(len - name.len())]);
+        }
+        Ok(text(&name))
+    }
+
+    fn firmware(&mut self, info: &mut Info, code: &mut [u16; 3]) -> Result<()> {
+        if self.feature(feat::DEVICE_INFO)?.is_none() {
+            return Ok(());
+        }
+        let r = self.call(feat::DEVICE_INFO, 0, &[])?;
+        let entities = r.first().copied().unwrap_or(0).min(8);
+        info.hardware = r.get(7..13).map(hexs).filter(|s| s.chars().any(|c| c != '0'));
+        info.serial = r.get(1..5).map(hexs).filter(|s| s.chars().any(|c| c != '0'));
+        *code = [be(&r, 7), be(&r, 9), be(&r, 11)];
+        for e in 0..entities {
+            let f = self.call(feat::DEVICE_INFO, 1, &[e])?;
+            if f.first().map(|t| t & 0x0F) == Some(0) && f.len() >= 8 {
+                let p = text(&f[1..4]).unwrap_or_default();
+                info.firmware = Some(format!("{p} {:02X}.{:02X}.B{:04X}", f[4], f[5], be(&f, 6)).trim().to_string());
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    fn dpi_controls(&mut self) -> Result<Vec<Control>> {
+        let mut out = vec![];
+        let ext = self.feature(feat::DPI_EXT)?.is_some();
+        if ext || self.feature(feat::DPI)?.is_some() {
+            let list = self.dpi_list()?;
+            let (xy, lod, cur) = if ext {
+                let caps = self.call(feat::DPI_EXT, 1, &[0])?;
+                let r = self.call(feat::DPI_EXT, 5, &[0])?;
+                let x = if be(&r, 1) == 0 { be(&r, 3) } else { be(&r, 1) };
+                let has_y = caps.get(2).is_some_and(|f| f & 1 != 0);
+                let y = if !has_y {
+                    x
+                } else if be(&r, 5) == 0 {
+                    be(&r, 7)
+                } else {
+                    be(&r, 5)
+                };
+                let lod = caps.get(2).is_some_and(|f| f & 2 != 0).then(|| r.get(9).copied().unwrap_or(0));
+                (has_y, lod, (x, y))
+            } else {
+                let r = self.call(feat::DPI, 2, &[0])?;
+                let x = if be(&r, 1) == 0 { be(&r, 3) } else { be(&r, 1) };
+                (false, None, (x, x))
+            };
+            let ty = ControlType::DpiStages {
+                min: list[0],
+                max: *list.last().unwrap(),
+                step: common_step(&list),
+                max_stages: 1,
+                min_stages: 1,
+                xy,
+                colors: false,
+            };
+            let v = DpiConfig { active: 0, stages: vec![DpiStage { x: cur.0, y: cur.1, color: None }] };
+            out.push(Control::new("dpi", "sensor", "DPI", help::DPI, ty, json!(v)));
+            if let Some(l) = lod {
+                let options =
+                    vec![Choice::new(0, tr("Baixa")), Choice::new(1, tr("Média")), Choice::new(2, tr("Alta"))];
+                out.push(Control::new(
+                    "lod",
+                    "sensor",
+                    tr("Distância de levantamento"),
+                    help::LOD,
+                    ControlType::Choice { options },
+                    json!(l),
+                ));
+            }
+        }
+        Ok(out)
+    }
+
+    fn rate_control(&mut self) -> Result<Vec<Control>> {
+        let mut out = vec![];
+        if self.feature(feat::RATE_EXT)?.is_some() {
+            let flags = be(&self.call(feat::RATE_EXT, 1, &[])?, 0);
+            let cur = self.call(feat::RATE_EXT, 2, &[])?.first().copied().unwrap_or(0) as usize;
+            let rates: Vec<u32> = (0..7).filter(|i| flags & (1 << i) != 0).map(|i| EXT_RATES[i]).collect();
+            let v = EXT_RATES.get(cur).map(|r| json!(r)).unwrap_or(Value::Null);
+            let ty = ControlType::Choice { options: rate_choices(&rates) };
+            out.push(Control::new("polling_rate", "sensor", tr("Taxa de resposta"), help::RATE, ty, v));
+        } else if self.feature(feat::RATE)?.is_some() {
+            let flags = self.call(feat::RATE, 0, &[])?.first().copied().unwrap_or(0);
+            let cur = self.call(feat::RATE, 1, &[])?.first().copied().unwrap_or(0) as u32;
+            let mut rates: Vec<u32> =
+                (0..8u32).filter(|i| flags & (1 << i) != 0 && 1000 % (i + 1) == 0).map(|i| 1000 / (i + 1)).collect();
+            rates.sort_unstable();
+            let v = 1000u32.checked_div(cur).map_or(Value::Null, Value::from);
+            let ty = ControlType::Choice { options: rate_choices(&rates) };
+            out.push(Control::new("polling_rate", "sensor", tr("Taxa de resposta"), help::RATE, ty, v));
+        }
+        Ok(out)
     }
 
     fn leds(&mut self) -> Result<Vec<Led>> {
@@ -339,31 +499,17 @@ impl Driver for Hidpp {
 
     fn info(&mut self) -> Result<Info> {
         let mut info = Info::default();
+        let mut code = [0u16; 3];
+        // Uma parte que falhe não apaga as outras; só a perda do aparelho interrompe.
+        let r = self.firmware(&mut info, &mut code);
+        self.soft(r)?;
         if self.feature(feat::NAME)?.is_some() {
-            let len = self.call(feat::NAME, 0, &[])?.first().copied().unwrap_or(0) as usize;
-            let mut name = vec![];
-            while name.len() < len {
-                let r = self.call(feat::NAME, 1, &[name.len() as u8])?;
-                if r.is_empty() {
-                    break;
-                }
-                name.extend_from_slice(&r[..r.len().min(len - name.len())]);
-            }
-            info.name = text(&name);
+            let r = self.name();
+            info.name = self.soft(r)?.flatten();
         }
-        if self.feature(feat::DEVICE_INFO)?.is_some() {
-            let r = self.call(feat::DEVICE_INFO, 0, &[])?;
-            let entities = r.first().copied().unwrap_or(0).min(8);
-            info.hardware = r.get(7..13).map(hexs).filter(|s| s.chars().any(|c| c != '0'));
-            info.serial = r.get(1..5).map(hexs).filter(|s| s.chars().any(|c| c != '0'));
-            for e in 0..entities {
-                let f = self.call(feat::DEVICE_INFO, 1, &[e])?;
-                if f.first().map(|t| t & 0x0F) == Some(0) && f.len() >= 8 {
-                    let p = text(&f[1..4]).unwrap_or_default();
-                    info.firmware = Some(format!("{p} {:02X}.{:02X}.B{:04X}", f[4], f[5], be(&f, 6)).trim().to_string());
-                    break;
-                }
-            }
+        // Só troca o nome curto; o que o aparelho diz por extenso continua valendo.
+        if let Some(n) = retail(&code) {
+            info.name = Some(n.into());
         }
         Ok(info)
     }
@@ -416,7 +562,8 @@ impl Driver for Hidpp {
 
     fn controls(&mut self) -> Result<Vec<Control>> {
         let mut out = vec![];
-        let onboard = self.onboard()?;
+        let r = self.onboard();
+        let onboard = self.soft(r)?.flatten();
         if let Some(on) = onboard {
             out.push(
                 Control::new(
@@ -430,71 +577,17 @@ impl Driver for Hidpp {
                 .note(tr("Ao aplicar DPI ou taxa de resposta, o CHICO HUB desliga a memória interna automaticamente.")),
             );
         }
-        let ext = self.feature(feat::DPI_EXT)?.is_some();
-        if ext || self.feature(feat::DPI)?.is_some() {
-            let list = self.dpi_list()?;
-            let (xy, lod, cur) = if ext {
-                let caps = self.call(feat::DPI_EXT, 1, &[0])?;
-                let r = self.call(feat::DPI_EXT, 5, &[0])?;
-                let x = if be(&r, 1) == 0 { be(&r, 3) } else { be(&r, 1) };
-                let has_y = caps.get(2).is_some_and(|f| f & 1 != 0);
-                let y = if !has_y {
-                    x
-                } else if be(&r, 5) == 0 {
-                    be(&r, 7)
-                } else {
-                    be(&r, 5)
-                };
-                let lod = caps.get(2).is_some_and(|f| f & 2 != 0).then(|| r.get(9).copied().unwrap_or(0));
-                (has_y, lod, (x, y))
-            } else {
-                let r = self.call(feat::DPI, 2, &[0])?;
-                let x = if be(&r, 1) == 0 { be(&r, 3) } else { be(&r, 1) };
-                (false, None, (x, x))
-            };
-            let ty = ControlType::DpiStages {
-                min: list[0],
-                max: *list.last().unwrap(),
-                step: common_step(&list),
-                max_stages: 1,
-                min_stages: 1,
-                xy,
-                colors: false,
-            };
-            let v = DpiConfig { active: 0, stages: vec![DpiStage { x: cur.0, y: cur.1, color: None }] };
-            out.push(Control::new("dpi", "sensor", "DPI", help::DPI, ty, json!(v)));
-            if let Some(l) = lod {
-                let options =
-                    vec![Choice::new(0, tr("Baixa")), Choice::new(1, tr("Média")), Choice::new(2, tr("Alta"))];
-                out.push(Control::new(
-                    "lod",
-                    "sensor",
-                    tr("Distância de levantamento"),
-                    help::LOD,
-                    ControlType::Choice { options },
-                    json!(l),
-                ));
-            }
+        let r = self.dpi_controls();
+        if let Some(c) = self.soft(r)? {
+            out.extend(c);
         }
-        if self.feature(feat::RATE_EXT)?.is_some() {
-            let flags = be(&self.call(feat::RATE_EXT, 1, &[])?, 0);
-            let cur = self.call(feat::RATE_EXT, 2, &[])?.first().copied().unwrap_or(0) as usize;
-            let rates: Vec<u32> = (0..7).filter(|i| flags & (1 << i) != 0).map(|i| EXT_RATES[i]).collect();
-            let v = EXT_RATES.get(cur).map(|r| json!(r)).unwrap_or(Value::Null);
-            let ty = ControlType::Choice { options: rate_choices(&rates) };
-            out.push(Control::new("polling_rate", "sensor", tr("Taxa de resposta"), help::RATE, ty, v));
-        } else if self.feature(feat::RATE)?.is_some() {
-            let flags = self.call(feat::RATE, 0, &[])?.first().copied().unwrap_or(0);
-            let cur = self.call(feat::RATE, 1, &[])?.first().copied().unwrap_or(0) as u32;
-            let mut rates: Vec<u32> =
-                (0..8u32).filter(|i| flags & (1 << i) != 0 && 1000 % (i + 1) == 0).map(|i| 1000 / (i + 1)).collect();
-            rates.sort_unstable();
-            let v = 1000u32.checked_div(cur).map_or(Value::Null, Value::from);
-            let ty = ControlType::Choice { options: rate_choices(&rates) };
-            out.push(Control::new("polling_rate", "sensor", tr("Taxa de resposta"), help::RATE, ty, v));
+        let r = self.rate_control();
+        if let Some(c) = self.soft(r)? {
+            out.extend(c);
         }
         if self.feature(feat::SIDETONE)?.is_some() {
-            let v = self.call(feat::SIDETONE, 0, &[])?.first().copied().unwrap_or(0);
+            let r = self.call(feat::SIDETONE, 0, &[]);
+            let v = self.soft(r)?.and_then(|r| r.first().copied()).unwrap_or(0);
             let ty = ControlType::Range { min: 0, max: 100, step: 1, unit: "%".into() };
             let c = Control::new("sidetone", "microphone", tr("Retorno do microfone"), help::SIDETONE, ty, json!(v));
             out.push(c);
@@ -514,6 +607,20 @@ impl Driver for Hidpp {
             );
         }
         Ok(out)
+    }
+
+    fn fit(&mut self, id: &str, v: &Value) -> Result<Value> {
+        if id != "dpi" {
+            return Ok(v.clone());
+        }
+        // O passo do sensor aumenta com o DPI: vale o valor aceito mais próximo do pedido.
+        let mut c: DpiConfig = serde_json::from_value(v.clone())?;
+        let list = self.dpi_list()?;
+        let near = |d: u16| list.iter().copied().min_by_key(|x| x.abs_diff(d)).unwrap_or(d);
+        for s in &mut c.stages {
+            (s.x, s.y) = (near(s.x), near(s.y));
+        }
+        Ok(json!(c))
     }
 
     fn set(&mut self, id: &str, v: &Value) -> Result<()> {
@@ -642,7 +749,7 @@ mod tests {
         let (o, i, _) = mouse();
         let mut d = Hidpp::open(&i, &o, 0xFF).unwrap();
         let info = d.info().unwrap();
-        assert_eq!(info.name.as_deref(), Some("PRO X SUPERLIGHT 2"));
+        assert_eq!(info.name.as_deref(), Some("PRO X SUPERLIGHT 2"), "o aparelho diz PRO X 2, o mesmo nome do headset");
         assert_eq!(info.firmware.as_deref(), Some("MPM 27.01.B0012"));
         let b = d.battery().unwrap().unwrap();
         assert_eq!((b.percent, b.charging), (Some(76), false));
@@ -675,6 +782,40 @@ mod tests {
     }
 
     #[test]
+    fn dpi_list_survives_page_breaks() {
+        let (o, i, h) = mouse();
+        let mut d = Hidpp::open(&i, &o, 0xFF).unwrap();
+        let l = d.dpi_list().unwrap();
+        assert_eq!((l.first(), l.last()), (Some(&100), Some(&32000)));
+        assert!([800, 1600, 3200, 9950].iter().all(|x| l.contains(x)) && !l.contains(&1603));
+        // 1603 não existe neste sensor: vai o mais próximo.
+        let want = json!({"active":0,"stages":[{"x":1603,"y":1603}]});
+        let v = d.fit("dpi", &want).unwrap();
+        assert_eq!(v["stages"][0]["x"], 1600);
+        d.set("dpi", &v).unwrap();
+        assert_eq!(h.lock().dpi_x, 1600);
+    }
+
+    /// Lista usada nos testes do próprio Solaar, com valores partidos entre as páginas.
+    #[test]
+    fn dpi_stream_matches_solaar() {
+        let hex = |s: &str| (0..s.len() / 2).map(|i| u8::from_str_radix(&s[2 * i..2 * i + 2], 16).unwrap()).collect::<Vec<_>>();
+        let raw = [hex("0064E0100084E02000C4E02000"), hex("E4E0400124E0400164E06001C4"), hex("00000000000000000000000000")].concat();
+        assert_eq!(parse_dpi(&raw), [0x64, 0x74, 0x84, 0xA4, 0xC4, 0xE4, 0x124, 0x164, 0x1C4]);
+    }
+
+    #[test]
+    fn one_broken_feature_does_not_hide_the_rest() {
+        let (o, i, h) = mouse();
+        h.lock().broken = 0x2202;
+        let mut d = Hidpp::open(&i, &o, 0xFF).unwrap();
+        let ids: Vec<String> = d.controls().unwrap().into_iter().map(|c| c.id).collect();
+        assert_eq!(ids, ["onboard", "polling_rate", "buttons"]);
+        h.lock().broken = 0x0003;
+        assert_eq!(d.info().unwrap().name.as_deref(), Some("PRO X 2"));
+    }
+
+    #[test]
     fn sleeping_device_is_timeout_not_garbage() {
         let (o, i, h) = mouse();
         let mut d = Hidpp::open(&i, &o, 0xFF).unwrap();
@@ -684,9 +825,10 @@ mod tests {
 
     #[test]
     fn receiver_lists_paired_units() {
-        let (o, i) = sim::lightspeed_receiver();
+        let (o, i, _) = sim::lightspeed_receiver();
         let p = paired(&i, &o, false).unwrap();
         assert_eq!(p.len(), 1);
+        assert_eq!(p[0].name.as_deref(), Some("PRO X SUPERLIGHT 2"), "pelo código sem fio, sem acordar o mouse");
         assert_eq!((p[0].slot, p[0].kind, p[0].online), (1, Some(DeviceKind::Mouse), true));
         let mut d = Hidpp::open(&i, &o, p[0].slot).unwrap();
         assert_eq!(d.info().unwrap().name.as_deref(), Some("PRO X SUPERLIGHT 2"));

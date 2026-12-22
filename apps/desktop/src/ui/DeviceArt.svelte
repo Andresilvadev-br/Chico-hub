@@ -20,7 +20,7 @@
   import { bigger, cached, learnTone, photo, photosOf } from "../lib/photo.ts";
   let { kind, finish, layout = "60", vendor = "", model = "", large = false, isPhoto = $bindable(false) }: { kind: Kind; finish: Finish; layout?: string; vendor?: string | null; model?: string | null; /** Busca também a versão de maior resolução. */ large?: boolean; isPhoto?: boolean } = $props();
   const real = $derived.by(() => {
-    const v = photosOf({ vendor: vendor ?? "", model: model ?? "" });
+    const v = photosOf({ vendor: vendor ?? "", model: model ?? "", kind });
     return v.find((x) => x.color === (finish === "graphite" ? "black" : finish)) ?? v[0];
   });
   const first = () => { const u = real?.url; return u ? ((large && cached(bigger(u) ?? "")) || cached(u) || "") : ""; };

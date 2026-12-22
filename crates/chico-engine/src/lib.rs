@@ -123,6 +123,14 @@ impl Engine {
         });
         let e = self.clone();
         std::thread::spawn(move || {
+            let mut tries = BTreeMap::new();
+            loop {
+                std::thread::sleep(Duration::from_secs(8));
+                e.wake(&mut tries);
+            }
+        });
+        let e = self.clone();
+        std::thread::spawn(move || {
             loop {
                 std::thread::sleep(Duration::from_secs(2));
                 e.tick();
@@ -331,6 +339,33 @@ impl Engine {
         }
     }
 
+    /// Mouse sem fio dormindo não gera aviso do Windows ao acordar: o receptor já estava conectado.
+    /// Pergunta só aos que faltam; quando um responde, refaz a ficha. Com todos lidos, não faz nada.
+    fn wake(&self, tries: &mut BTreeMap<String, u8>) {
+        let missing: Vec<(String, bool)> = {
+            let s = self.state.lock();
+            let blank = |d: &Device| s.controls.get(&d.id).is_none_or(|c| c.is_empty()) && d.battery.is_none();
+            s.devices
+                .iter()
+                .filter(|d| s.binds.get(&d.id).is_some_and(|b| b.protocol.family == "hidpp" && (b.slot.is_some() || d.connected)))
+                .filter(|d| !d.connected || blank(d))
+                .map(|d| (d.id.clone(), d.connected))
+                .collect()
+        };
+        tries.retain(|id, _| missing.iter().any(|m| &m.0 == id));
+        for (id, connected) in missing {
+            // Quem está ligado e mesmo assim não informa nada não é consultado para sempre.
+            let n = tries.entry(id.clone()).or_default();
+            if connected && *n >= 8 {
+                continue;
+            }
+            *n = n.saturating_add(1);
+            if self.with(&id, |x| x.info()).is_ok() {
+                return self.refresh();
+            }
+        }
+    }
+
     fn probe(&self, mut d: Device, mut bind: Option<Bind>, wb: Option<u8>, session: Session, prev: Option<&Device>, mon: &[chico_platform::Monitor]) -> Probe {
         let data = self.store.device_data(&d.id);
         d.nickname = data["nickname"].as_str().map(Into::into);
@@ -396,8 +431,17 @@ impl Engine {
                 }
                 d.firmware = info.firmware;
                 d.serial = info.serial.or(d.serial.take());
-                let battery = x.battery()?;
-                Ok((battery, x.controls()?))
+                // Bateria e ajustes são lidos à parte: a falha de um não esconde o outro.
+                let battery = x.battery();
+                match (battery, x.controls()) {
+                    (Err(e), Err(_)) => Err(e),
+                    (b, c) => {
+                        for e in [b.as_ref().err(), c.as_ref().err()].into_iter().flatten() {
+                            log::warn!("{}: {e}", d.model);
+                        }
+                        Ok((b.unwrap_or_default(), c.unwrap_or_default()))
+                    }
+                }
             });
             match r {
                 Ok((bat, c)) => {
@@ -505,14 +549,18 @@ impl Engine {
     fn write(&self, id: &str, values: &Map<String, Value>, save: bool) -> Result<Vec<Control>> {
         let d = self.device(id)?;
         let before = self.controls(id)?;
-        let mut plan = vec![];
+        let mut fit = Map::new();
         for c in &before {
             if let Some(v) = values.get(&c.id) {
                 c.validate(v)?;
-                plan.push((c, v));
+                let v = if d.kind == DeviceKind::Monitor { v.clone() } else { self.with(id, |x| x.fit(&c.id, v))? };
+                fit.insert(c.id.clone(), v);
             }
         }
-        if plan.len() != values.len() {
+        let asked = values.len();
+        let values = &fit;
+        let plan: Vec<(&Control, &Value)> = before.iter().filter_map(|c| Some((c, values.get(&c.id)?))).collect();
+        if plan.len() != asked {
             return Err(Error::unsupported(tr("este aparelho não tem um dos ajustes pedidos")));
         }
         let backup: Map<String, Value> = plan.iter().map(|(c, _)| (c.id.clone(), c.value.clone())).collect();

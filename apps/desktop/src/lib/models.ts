@@ -5,7 +5,7 @@ export interface Model { id: string; /** Nenhuma foto oficial mostra a parte de 
 const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, "");
 const LIST: [RegExp, RegExp, Model][] = [
   [/logitech|logi/, /^(g)?prox(superlight|wireless)$/, { id: "superlight1" }],
-  [/logitech|logi/, /^(g)?prox(superlight2|2superlight)$/, { id: "superlight2" }],
+  [/logitech|logi/, /^(g)?prox(superlight2|2superlight|2)$/, { id: "superlight2" }],
   [/delux/, /m800pro/, { id: "m800pro" }],
   [/vxe/, /^(dragonfly)?r1(s|n|se|pro|promax)?$/, { id: "vxe_r1", guess: true }],
   [/hyperx/, /^alloyorigins60$/, { id: "alloy60", guess: true }],
