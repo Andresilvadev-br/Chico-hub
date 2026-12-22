@@ -51,7 +51,7 @@
 
 <section class="page">
   <header><h1>{t("Configurações")}</h1></header>
-  <div class="scroll cols">
+  <div class="scroll"><div class="cols">
     <article class="card">
       <h2>{t("Aparência")}</h2>
       <div class="line"><h3>{t("Tema")}</h3><div class="seg" role="radiogroup" aria-label={t("Tema")} use:pill={() => s.theme}>{#each [["dark", "Escuro"], ["light", "Claro"]] as const as [k, l] (k)}<button role="radio" aria-checked={s.theme === k} onclick={() => app.set({ theme: k })}>{t(l)}</button>{/each}</div></div>
@@ -87,11 +87,11 @@
         <div class="two"><button class="btn quiet" onclick={() => file.click()}>{t("Restaurar")}</button><button class="btn" onclick={() => app.run("backup.export", {}, "Backup salvo")}>{t("Salvar backup")}</button></div></div>
       <input type="file" accept=".json" hidden bind:this={file} onchange={restore} />
     </article>
-  </div>
+  </div></div>
 </section>
 
 <style>
-  .page .cols { display: block; columns: 440px; column-gap: 14px; }
+  .cols { columns: 440px; column-gap: 14px; }
   .card { display: grid; gap: 20px; break-inside: avoid; margin-bottom: 14px; }
   .line { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 38px; }
   .line p { max-width: 52ch; font-size: 14px; }

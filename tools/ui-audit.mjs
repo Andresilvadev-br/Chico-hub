@@ -15,12 +15,16 @@ const PAGES = ["home", "audio", "lighting", "battery", "profiles", "drivers", "d
 function inspect() {
   const bad = new Set();
   const say = (k, e) => bad.add(`${k}: ${e.textContent.trim().slice(0, 45)}`);
-  if (document.documentElement.scrollWidth > innerWidth) bad.add("rolagem horizontal");
+  if (document.documentElement.scrollWidth > innerWidth) {
+    const out = [...document.querySelectorAll("body *")].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).map((e) => e.className?.baseVal ?? e.className);
+    bad.add(`rolagem horizontal: ${out.slice(-2)}`);
+  }
+  for (const e of document.querySelectorAll("main .view:not([inert]) .scroll")) if (e.scrollWidth > e.clientWidth + 1) bad.add("conteúdo escapa para o lado");
   const top = document.querySelector("dialog[open]") ?? document.body;
   const texts = [];
   for (const e of top.querySelectorAll("*")) {
     const node = [...e.childNodes].find((x) => x.nodeType === 3 && x.textContent.trim());
-    if (!node || e.closest(".sr, svg, select, table.sr") || !e.checkVisibility({ opacityProperty: true })) continue;
+    if (!node || e.closest(".sr, svg, select, table.sr, [inert]") || !e.checkVisibility({ opacityProperty: true })) continue;
     const s = getComputedStyle(e);
     if (e.scrollWidth > e.clientWidth + 1 && s.overflowX === "hidden" && s.textOverflow !== "ellipsis") say("cortado", e);
     if (/^H[1-3]$/.test(e.tagName) && e.scrollWidth > e.clientWidth + 1 && s.overflowX === "hidden") say("título abreviado", e);
@@ -110,7 +114,7 @@ async function run([W, H], scale) {
     for (const n of ["home", "audio", "battery", "compat"]) { await p.click(`nav [data-page=${n}]`); await look(`claro-${n}`); }
   });
   await p.goto("http://localhost:1420/?vazio");
-  await step("vazio", async () => { await p.waitForSelector("main > *"); for (const n of ["home", "lighting", "battery", "drivers"]) { await p.click(`nav [data-page=${n}]`); await look(`vazio-${n}`, 200); } });
+  await step("vazio", async () => { await p.waitForSelector("main > *"); for (const n of ["home", "lighting", "battery", "drivers"]) { await p.click(`nav [data-page=${n}]`); await look(`vazio-${n}`); } });
   await ctx.close();
 }
 const jobs = RES.flatMap((r) => SCALE.map((s) => [r, s])).filter(([r, s]) => `${r.join("x")}-${s * 100}`.includes(only)).filter((_, i) => i % parts === mine);

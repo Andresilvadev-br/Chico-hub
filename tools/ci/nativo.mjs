@@ -27,7 +27,13 @@ for (const scale of [1, 1.25, 1.5, 1.75, 2]) {
     console.log(sh('reg query "HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\EdgeUpdate\\Clients\\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" /v pv'));
     throw new Error("o WebView2 não abriu");
   }
-  const page = browser.contexts()[0].pages()[0];
+  // A porta responde antes de a janela existir.
+  let page;
+  for (let i = 0; i < 40 && !page; i++) {
+    page = browser.contexts().flatMap((c) => c.pages()).find((p) => !p.url().startsWith("devtools"));
+    if (!page) await wait(500);
+  }
+  if (!page) throw new Error("a janela não apareceu em 20 s");
   page.on("pageerror", (e) => bad.push(`${scale}: ${e.message}`));
   await page.waitForSelector("main > *", { timeout: 20000 });
   const names = await page.$$eval("nav [data-page]", (b) => b.map((x) => x.dataset.page));

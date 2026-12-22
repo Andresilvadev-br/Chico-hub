@@ -72,7 +72,7 @@
 <div class="amb" use:lamp aria-hidden="true"><i></i><i></i></div>
 <div class="shell" class:wide>
   <nav aria-label={t("Menu")} use:pill={() => [app.page.name, wide]}>
-    <div class="brand"><span class="brandmark"><Logo size={26} /></span><span class="lbl">CHICO HUB</span></div>
+    <div class="brand"><span class="brandmark"><Logo size={32} /></span><span class="lbl">CHICO HUB</span></div>
     {#each nav as n (n.name)}
       <button class="item" class:end={n.name === "settings"} data-page={n.name} aria-current={app.page.name === n.name || (n.name === "home" && app.page.name === "device") ? "page" : undefined} title={wide ? undefined : t(n.label)} onclick={() => go({ name: n.name })}>
         <Icon name={n.icon} size={22} /><span class="lbl">{t(n.label)}</span>

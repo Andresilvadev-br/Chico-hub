@@ -3,7 +3,7 @@
   import { onMount } from "svelte";
   import { t } from "../lib/i18n.svelte.ts";
   import { engine, Flip, gsap, motion, play, SplitText, stop } from "../lib/motion.svelte.ts";
-  import Logo from "./Logo.svelte";
+  import Logo, { MARK } from "./Logo.svelte";
 
   /** O aplicativo já está pronto por baixo: a abertura nunca segura o carregamento e sai com qualquer toque. */
   let { ondone }: { ondone: () => void } = $props();
@@ -26,14 +26,18 @@
     const mark = q(".mark");
     tl = play("intro", (tl) => {
       tl.fromTo(q(".glow"), { opacity: 0, scale: 0.5 }, { opacity: 0.9, scale: 1, duration: 1, ease: "power2.out" }, 0)
-        // Um ponto de luz percorre a curva e a desenha atrás de si.
-        .set(q(".spark"), { opacity: 1 }, 0.22)
-        .fromTo(q(".arc"), { drawSVG: "0%" }, { drawSVG: "100%", duration: 0.86, ease: "move" }, 0.22)
-        .to(q(".spark"), { motionPath: { path: q(".arc") as unknown as SVGPathElement, align: q(".arc") as unknown as SVGPathElement, alignOrigin: [0.5, 0.5] }, duration: 0.86, ease: "move" }, 0.22)
-        .to(q(".spark"), { opacity: 0, scale: 3, transformOrigin: "50% 50%", duration: 0.24 }, 1.02)
-        .fromTo(q(".core"), { scale: 0, transformOrigin: "50% 50%" }, { scale: 1, duration: 0.4, ease: "pop" }, 0.86)
-        .fromTo(q(".bridge"), { drawSVG: "0%", opacity: 0 }, { drawSVG: "100%", opacity: 1, duration: 0.26 }, 1.04)
-        .fromTo(q(".node"), { scale: 0, transformOrigin: "50% 50%" }, { scale: 1, duration: 0.34, ease: "pop" }, 1.2)
+        // A luz percorre o traço do C; atrás dela o contorno das placas se desenha.
+        .set(q(".spark"), { opacity: 1 }, 0.2)
+        .to(q(".spark"), { motionPath: { path: q(".trace") as unknown as SVGPathElement, align: q(".trace") as unknown as SVGPathElement, alignOrigin: [0.5, 0.5] }, duration: 0.74, ease: "move" }, 0.2)
+        .fromTo(root.querySelectorAll(".wire path"), { drawSVG: "0%" }, { drawSVG: "100%", duration: 0.66, stagger: 0.07, ease: "move" }, 0.24)
+        .to(q(".spark"), { opacity: 0, scale: 3.4, transformOrigin: "50% 50%", duration: 0.24 }, 0.9)
+        // As placas entram pelos cortes e travam uma na outra.
+        .fromTo(q(".spine"), { x: -9, y: -9, opacity: 0 }, { x: 0, y: 0, opacity: 1, duration: 0.36, ease: "move" }, 0.72)
+        .fromTo(q(".base"), { x: 9, y: 9, opacity: 0 }, { x: 0, y: 0, opacity: 0.62, duration: 0.36, ease: "move" }, 0.8)
+        .fromTo(q(".core"), { scale: 0.2, rotation: -45, opacity: 0, transformOrigin: "50% 50%" }, { scale: 1, rotation: 0, opacity: 1, duration: 0.42, ease: "pop" }, 0.94)
+        .fromTo(q(".shard"), { x: 20, y: -20, opacity: 0 }, { x: 0, y: 0, opacity: 1, duration: 0.24, ease: "leave" }, 1.1)
+        .to(root.querySelectorAll(".wire path"), { opacity: 0, duration: 0.3 }, 1.2)
+        .fromTo(q(".glow"), { scale: 1 }, { scale: 1.16, duration: 0.16, repeat: 1, yoyo: true, ease: "power2.out", immediateRender: false }, 1.33)
         .fromTo(q(".shine"), { xPercent: -130 }, { xPercent: 130, duration: 0.7, ease: "power2.inOut" }, 1.24)
         .from(name.chars, { yPercent: 70, opacity: 0, duration: 0.5, stagger: 0.03 }, 1.18)
         .fromTo(q(".name"), { letterSpacing: "0.34em" }, { letterSpacing: "0.14em", duration: 1, ease: "out" }, 1.18)
@@ -60,7 +64,7 @@
     <div class="glow"></div>
     <canvas bind:this={dust}></canvas>
     <div class="center">
-      <div class="mark"><Logo size={132} /><svg class="tip" viewBox="180 180 680 664"><circle class="spark" r="46" fill="#dbe6ff" opacity="0" /></svg><span class="metal"><i class="shine"></i></span></div>
+      <div class="mark"><Logo size={132} /><svg class="tip" viewBox="0 0 64 64"><g class="wire">{#each [MARK.spine, MARK.base, MARK.shard, MARK.core] as d (d)}<path {d} />{/each}</g><path class="trace" d={MARK.trace} fill="none" /><circle class="spark" r="3.400" fill="#dbe6ff" opacity="0" /></svg><span class="metal"><i class="shine"></i></span></div>
       <p class="name">CHICO HUB</p>
     </div>
     <span class="sr">{t("Aperte qualquer tecla para pular")}</span>
@@ -75,8 +79,9 @@
   .center { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 34px; }
   .mark { position: relative; width: 132px; height: 132px; transform-origin: 0 0; }
   .mark .tip { position: absolute; inset: 0; overflow: visible; }
+  .wire path { fill: none; stroke: #7fc4ff; stroke-width: 0.5; }
   /* O reflexo só existe sobre o símbolo: a máscara é o próprio desenho. */
-  .metal { position: absolute; inset: 0; overflow: hidden; mix-blend-mode: overlay; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='180 180 680 664'%3E%3Cpath d='M716 330A272 272 0 1 0 716 694M512 512H792' fill='none' stroke='%23000' stroke-width='124' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat; }
+  .metal { position: absolute; inset: 0; overflow: hidden; mix-blend-mode: overlay; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M21 3H45L33 15H26L15 26V38L19 42L10.500 50.500L3 43V21ZM49.500 3H52L61 12L51.500 21.500L45 15H37.500ZM22 45L26 49H45L51.500 42.500L61 52L52 61H21L13.500 53.500ZM22 25L25.500 21H31V28.500H40V21H49V39L45.500 43H40V35.500H31V43H22Z'/%3E%3C/svg%3E") center / contain no-repeat; }
   .shine { position: absolute; inset: 0; background: linear-gradient(105deg, transparent 32%, #fff 50%, transparent 68%); transform: translateX(-130%); }
   .name { margin: 0; font-size: 34px; font-stretch: 125%; font-weight: 720; letter-spacing: 0.14em; text-indent: 0.14em; white-space: nowrap; }
 </style>

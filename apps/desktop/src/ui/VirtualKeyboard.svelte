@@ -108,7 +108,7 @@
 <div class="vk">
   {#if motion.level === "eco" || flat}
     <div class="flat" style:--w={grid.w} style:--h={grid.h} style:--k={light?.color ?? "#8c97aa"} style:--b={light?.brightness ?? 0.5}>
-      {#each grid.list as k (`${k.scan}-${k.x}`)}<span class:down={down[k.scan]} style:left={`${(k.x / grid.w) * 100}%`} style:top={`${(k.y / grid.h) * 100}%`} style:width={`calc(${(k.w / grid.w) * 100}% - 3px)`} style:height={`calc(${100 / grid.h}% - 3px)`}>{k.label}</span>{/each}
+      {#each grid.list as k (`${k.scan}-${k.x}`)}<span class:long={k.label.length > 2} class:down={down[k.scan]} style:left={`${(k.x / grid.w) * 100}%`} style:top={`${(k.y / grid.h) * 100}%`} style:width={`calc(${(k.w / grid.w) * 100}% - 3px)`} style:height={`calc(${100 / grid.h}% - 3px)`}>{k.label}</span>{/each}
     </div>
   {:else}
     {#key `${layout}-${app.settings.theme}`}<canvas bind:this={canvas} style:aspect-ratio={`${grid.w + 1} / ${(grid.h + 1.1) * 0.96}`} role="img" aria-label={t("Teclado virtual")}></canvas>{/key}
@@ -127,12 +127,15 @@
 </div>
 
 <style>
-  .vk { display: grid; gap: 14px; min-width: 0; }
+  .vk { container: vk / inline-size; display: grid; gap: 14px; min-width: 0; }
   canvas { display: block; width: 100%; max-height: 46vh; touch-action: none; }
   .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
   .bar .seg { flex: 0 1 auto; }
   .note { font-size: 14px; max-width: 80ch; }
-  .flat { position: relative; aspect-ratio: calc(var(--w) / var(--h)); max-width: 1100px; font-size: clamp(8px, 1.3cqw, 13px); }
+  .flat { position: relative; aspect-ratio: calc(var(--w) / var(--h)); max-width: 1100px; font-size: clamp(6px, 1.7cqw, 13px); }
   .flat span { position: absolute; display: grid; place-items: center; overflow: hidden; border-radius: 6px; background: var(--raised); box-shadow: var(--metal), inset 0 -2px 0 color-mix(in srgb, var(--k) calc(var(--b) * 100%), transparent); font-weight: 560; }
+  /* Largura de uma tecla dividida pela maior legenda. */
+  .flat .long { font-size: min(13px, calc((5.3cqw - 3px) / 3.2)); }
+  @container vk (max-width: 460px) { .flat .long { font-size: 0; } }
   .flat .down { background: var(--accent); color: var(--on-accent); }
 </style>

@@ -82,7 +82,7 @@ button { transition: scale 0.09s ease-out, background-color 0.14s, border-color 
 .page { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100%; }
 .page > header { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; min-height: 48px; padding-bottom: 10px; }
 .page > header h1 { flex: 1; font-size: clamp(24px, 2vw, 38px); line-height: 1.15; }
-.page .scroll { overflow: auto; min-height: 0; display: grid; grid-auto-rows: max-content; align-content: start; gap: 14px; border-radius: var(--r); }
+.page .scroll { overflow: hidden auto; min-height: 0; display: grid; grid-auto-rows: max-content; align-content: start; gap: 14px; border-radius: var(--r); }
 .card { min-width: 0; padding: clamp(16px, 1.5vw, 26px); border-radius: var(--r); background: var(--surface); box-shadow: var(--metal); }
 .card h2, .sec h2 { font-size: 20px; }
 h3 { font-size: 15px; font-stretch: 100%; font-weight: 620; letter-spacing: 0; }
