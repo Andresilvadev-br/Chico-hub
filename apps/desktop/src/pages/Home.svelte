@@ -120,6 +120,7 @@
 <section>
   <div class="bar">
     <h1 class="sr">{t("Início")}</h1>
+    {#if app.scanned}<button class="btn quiet miss" onclick={() => go({ name: "diag", tab: "list" })}>{t("Falta algum aparelho?")}</button>{/if}
     <button class="btn icon quiet" class:on={list} aria-label={t("Ver em lista")} title={t("Ver em lista")} onclick={() => view(true)}><Icon name="list" size={22} /></button>
     <button class="btn icon quiet" class:on={!list} aria-label={t("Ver em blocos")} title={t("Ver em blocos")} onclick={() => view(false)}><Icon name="tiles" size={22} /></button>
   </div>
@@ -166,6 +167,7 @@
   section { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100%; }
   .bar { display: flex; justify-content: flex-end; gap: 4px; padding-bottom: 8px; }
   .bar .btn { color: var(--dim); }
+  .bar .miss { margin-right: auto; }
   .bar .on { color: var(--text); }
   .scroll { overflow: hidden auto; min-height: 0; border-radius: var(--r); }
   .stagebox { position: relative; }

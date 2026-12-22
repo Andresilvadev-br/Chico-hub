@@ -36,12 +36,23 @@ Start-Sleep 2; Stop-Process $p; Start-Sleep 1
 Set-Content "$dados\marca.txt" 'do usuário'
 $banco = (Get-Item "$dados\chico-hub.db").CreationTimeUtc
 
+# `-Wait` do PowerShell espera também o que o processo abriu, como o aplicativo já atualizado, e trava a prova.
+function Rodar($argumentos) {
+  $p = Start-Process $exe $argumentos -PassThru
+  $null = $p.Handle
+  if (-not $p.WaitForExit(120000)) {
+    Copy-Item "$dados\chico-hub.log" $ev -ErrorAction SilentlyContinue
+    Get-Content "$dados\chico-hub.log" -Tail 60 -ErrorAction SilentlyContinue | Write-Host
+    throw "FALHOU: $argumentos não terminou em 2 minutos"
+  }
+  $p.ExitCode
+}
 Publicar 'ruim.exe'
-$p = Start-Process $exe '--atualizar' -Wait -PassThru
-Exigir ($p.ExitCode -eq 1 -and (Entradas).DisplayVersion -eq '0.0.1') 'pacote adulterado recusado, versão antiga intacta'
+$codigo = Rodar '--atualizar'
+Exigir ($codigo -eq 1 -and (Entradas).DisplayVersion -eq '0.0.1') 'pacote adulterado recusado, versão antiga intacta'
 
 Publicar 'v2.exe'
-Start-Process $exe '--atualizar' -Wait
+$null = Rodar '--atualizar'
 Exigir (Esperar 90 { (Entradas).DisplayVersion -eq '0.0.2' }) 'o aplicativo se atualizou de 0.0.1 para 0.0.2'
 Start-Sleep 5
 Exigir (@(Entradas).Count -eq 1) 'uma única instalação, na mesma pasta'

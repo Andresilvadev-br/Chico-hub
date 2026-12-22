@@ -13,6 +13,8 @@ pub struct Found {
     pub device: Device,
     pub protocol: Option<Protocol>,
     pub windows_battery: Option<u8>,
+    /// Parece peça do próprio computador (teclado e câmera do notebook): só entra se a pessoa pedir.
+    pub internal: bool,
 }
 
 /// `\\?\HID#VID_046D&PID_C547&MI_00#8&1#{guid}` → `HID\VID_046D&PID_C547&MI_00\8&1`
@@ -71,15 +73,17 @@ fn is(n: &Node, class: &str) -> bool {
 
 pub fn group(nodes: &[Node], ifaces: &[HidIface], cat: &Catalog) -> Vec<Found> {
     let by_id: HashMap<String, &Node> = nodes.iter().map(|n| (n.id.to_uppercase(), n)).collect();
-    let root = |n: &Node| -> Option<String> {
-        if let Some(c) = &n.container {
-            return if c == PC { None } else { Some(c.clone()) };
+    let root = |n: &Node| -> Option<(String, bool)> {
+        if let Some(c) = n.container.as_ref().filter(|c| *c != PC) {
+            return Some((c.clone(), false));
         }
-        // Drivers antigos não informam contêiner: vale o aparelho USB de onde o nó descende.
+        // Drivers antigos não informam contêiner, e notebooks marcam entradas USB como parte do computador,
+        // junto com o mouse ligado nelas: vale o aparelho USB de onde o nó descende.
+        let pc = n.container.is_some();
         let mut at = n;
         for _ in 0..8 {
             if at.id.to_uppercase().starts_with(r"USB\VID_") && !at.id.to_uppercase().contains("&MI_") {
-                return Some(at.id.to_uppercase());
+                return Some((at.id.to_uppercase(), pc));
             }
             at = by_id.get(&at.parent.as_ref()?.to_uppercase())?;
         }
@@ -87,16 +91,17 @@ pub fn group(nodes: &[Node], ifaces: &[HidIface], cat: &Catalog) -> Vec<Found> {
     };
 
     // Um contêiner pode reunir produtos distintos (teclado com hub e receptor embutidos).
-    let mut boxes: BTreeMap<String, Vec<&Node>> = BTreeMap::new();
+    let mut boxes: BTreeMap<(String, bool), Vec<&Node>> = BTreeMap::new();
     for n in nodes {
         if let Some(r) = root(n) {
             boxes.entry(r).or_default().push(n);
         } else if is(n, "Monitor") {
-            boxes.entry(n.id.to_uppercase()).or_default().push(n);
+            boxes.entry((n.id.to_uppercase(), false)).or_default().push(n);
         }
     }
     let mut out = vec![];
-    for (key, ns) in boxes {
+    for ((key, pc), ns) in boxes {
+        let place = |f: Option<Found>| f.map(|f| Found { internal: pc && !external(&f.device, cat), ..f });
         let hid: Vec<&HidIface> = ifaces.iter().filter(|i| instance(&i.path).is_some_and(|id| ns.iter().any(|n| n.id.eq_ignore_ascii_case(&id)))).collect();
         let mut ids: Vec<(u16, u16)> = hid.iter().map(|i| (i.vid, i.pid)).collect();
         for n in &ns {
@@ -108,18 +113,24 @@ pub fn group(nodes: &[Node], ifaces: &[HidIface], cat: &Catalog) -> Vec<Found> {
         ids.dedup();
         if ids.len() <= 1 {
             let id = ids.first().copied().or_else(|| ns.iter().find_map(|n| vid_pid(&n.id)));
-            out.extend(build(&key, id, &ns, &hid, cat));
+            out.extend(place(build(&key, id, &ns, &hid, cat)));
             continue;
         }
         let sound = ids.iter().copied().find(|i| ns.iter().any(|n| is(n, "MEDIA") && vid_pid(&n.id) == Some(*i))).unwrap_or(ids[0]);
         for id in ids {
             let ns: Vec<&Node> = ns.iter().copied().filter(|n| vid_pid(&n.id).unwrap_or(sound) == id).collect();
             let hid: Vec<&HidIface> = hid.iter().copied().filter(|i| (i.vid, i.pid) == id).collect();
-            out.extend(build(&key, Some(id), &ns, &hid, cat));
+            out.extend(place(build(&key, Some(id), &ns, &hid, cat)));
         }
     }
     out.sort_by_key(|f| (rank(f.device.kind), f.device.vendor.to_lowercase(), f.device.model.to_lowercase(), f.device.id.clone()));
     out
+}
+
+/// Ligado numa entrada marcada como interna, mas certamente não é peça do computador: está no catálogo ou é
+/// um mouse. Touchpads também se anunciam como mouse, só que junto de uma superfície de toque (página 0x0D).
+fn external(d: &Device, cat: &Catalog) -> bool {
+    d.vid.zip(d.pid).is_some_and(|(v, p)| !cat.lookup(v, p).is_empty()) || (d.kind == DeviceKind::Mouse && !d.interfaces.iter().any(|i| i.usage_page == 0x0D))
 }
 
 pub fn rank(k: DeviceKind) -> usize {
@@ -163,6 +174,11 @@ fn build(key: &str, id: Option<(u16, u16)>, ns: &[&Node], hid: &[&HidIface], cat
     let render = ns.iter().any(|n| is(n, "AudioEndpoint") && n.id.contains("{0.0.0."));
     let capture = ns.iter().any(|n| is(n, "AudioEndpoint") && n.id.contains("{0.0.1."));
     let usage = |u: u16| hid.iter().filter(|i| i.usage_page == 1 && i.usage == u).map(|i| i.interface).min();
+    // Sem leitura HID, a classe que o Windows deu a cada parte diz o mesmo.
+    let part = |n: &Node| n.id.to_uppercase().split_once("&MI_").and_then(|(_, r)| i32::from_str_radix(r.get(..2)?, 16).ok()).unwrap_or(0);
+    let role = |u: u16, c: &str| usage(u).or_else(|| ns.iter().filter(|n| hid.is_empty() && is(n, c)).map(|n| part(n)).min());
+    // Mouse sozinho na própria interface: é o mouse de verdade. Em teclados ele divide a interface com outras coleções.
+    let own_mouse = hid.iter().any(|i| i.usage_page == 1 && i.usage == 2 && !i.path.to_uppercase().contains("&COL"));
     let kind = entry
         .map(|e| e.kind)
         .filter(|k| *k != DeviceKind::Other)
@@ -188,8 +204,8 @@ fn build(key: &str, id: Option<(u16, u16)>, ns: &[&Node], hid: &[&HidIface], cat
                 DeviceKind::Microphone
             } else {
                 // Mouses anunciam teclado (macros) e vice-versa: a primeira interface diz o que ele é.
-                match (usage(2), usage(6)) {
-                    (Some(m), Some(k)) if k < m => DeviceKind::Keyboard,
+                match (role(2, "Mouse"), role(6, "Keyboard")) {
+                    (Some(m), Some(k)) if k < m && !(own_mouse && product.is_none()) => DeviceKind::Keyboard,
                     (Some(_), _) => DeviceKind::Mouse,
                     (None, Some(_)) => DeviceKind::Keyboard,
                     _ => return None,
@@ -198,7 +214,7 @@ fn build(key: &str, id: Option<(u16, u16)>, ns: &[&Node], hid: &[&HidIface], cat
         });
     // Sem função conhecida (hub, pendrive, controladora de LED da placa-mãe): não é periférico nosso.
     let kind = kind?;
-    if entries.is_empty() && hid.is_empty() && !render && !capture && !matches!(kind, DeviceKind::Webcam | DeviceKind::Controller) {
+    if entries.is_empty() && hid.is_empty() && !render && !capture && !matches!(kind, DeviceKind::Webcam | DeviceKind::Controller | DeviceKind::Mouse | DeviceKind::Keyboard) {
         return None;
     }
 
@@ -276,6 +292,7 @@ fn build(key: &str, id: Option<(u16, u16)>, ns: &[&Node], hid: &[&HidIface], cat
     let serial = hid.iter().find_map(|i| i.serial.clone()).filter(|s| s.len() > 3 && s.chars().any(|c| c != '0'));
     let known = brand.is_some();
     Some(Found {
+        internal: false,
         windows_battery: ns.iter().find_map(|n| n.battery),
         device: Device {
             id: match id {
@@ -312,6 +329,7 @@ fn monitor(n: &Node) -> Found {
     let vendor = edid::vendor(code).unwrap_or(tr("Fabricante não informado"));
     let model = n.bus_name.clone().or_else(|| n.name.clone()).unwrap_or_else(|| code.into());
     Found {
+        internal: false,
         protocol: None,
         windows_battery: None,
         device: Device {
@@ -337,6 +355,60 @@ pub fn strip(name: &str, vendor: &str) -> String {
         Some(p) if p.eq_ignore_ascii_case(vendor) && n.len() > vendor.len() + 1 => n[vendor.len()..].trim().to_string(),
         _ => n.to_string(),
     }
+}
+
+/// Tudo o que o Windows enxerga no USB e no Bluetooth, inclusive o que não é periférico. Sem número de série.
+pub fn seen(nodes: &[Node], ifaces: &[HidIface]) -> Vec<Seen> {
+    let up: Vec<String> = nodes.iter().map(|n| n.id.to_uppercase()).collect();
+    let at: HashMap<&str, usize> = up.iter().enumerate().map(|(i, u)| (u.as_str(), i)).collect();
+    let top = |u: &str| (u.starts_with(r"USB\VID_") && !u.contains("&MI_")) || u.starts_with(r"BTHENUM\DEV_") || u.starts_with(r"BTHLE\DEV_");
+    let mut parts: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for i in 0..nodes.len() {
+        let mut k = i;
+        for _ in 0..8 {
+            if top(&up[k]) {
+                parts.entry(k).or_default().push(i);
+                break;
+            }
+            let Some(p) = nodes[k].parent.as_ref().and_then(|p| at.get(p.to_uppercase().as_str())) else { break };
+            k = *p;
+        }
+    }
+    parts
+        .into_iter()
+        .map(|(k, all)| {
+            let n = &nodes[k];
+            let mut hid: Vec<String> =
+                ifaces.iter().filter(|i| instance(&i.path).is_some_and(|id| all.iter().any(|x| up[*x] == id))).map(|i| format!("{:04X}/{:04X}", i.usage_page, i.usage)).collect();
+            hid.sort();
+            hid.dedup();
+            let mut classes: Vec<String> = all.iter().map(|x| nodes[*x].class.clone()).filter(|c| !c.is_empty()).collect();
+            classes.sort();
+            classes.dedup();
+            Seen {
+                instance: n.id.clone(),
+                name: n.bus_name.clone().or_else(|| n.name.clone()).unwrap_or_default(),
+                usb: all.iter().find_map(|x| vid_pid(&nodes[*x].id)).map(|(v, p)| format!("{v:04X}:{p:04X}")),
+                bluetooth: up[k].starts_with("BTH"),
+                internal: n.container.as_deref() == Some(PC),
+                problem: n.driver.problem,
+                classes,
+                hid,
+            }
+        })
+        .collect()
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Seen {
+    pub instance: String,
+    pub name: String,
+    pub usb: Option<String>,
+    pub bluetooth: bool,
+    pub internal: bool,
+    pub problem: u32,
+    pub classes: Vec<String>,
+    pub hid: Vec<String>,
 }
 
 #[cfg(test)]
@@ -409,6 +481,41 @@ mod tests {
             node(r"USB\VID_0781&PID_5581\5&3", "USB", "pen", "Ultra"),
         ];
         assert_eq!(run(&n, &[iface(&n[0].id, 1, 2, 0), iface(&n[3].id, 0xFF89, 0xCC, 0)]), vec![]);
+    }
+
+    /// Notebooks marcam entradas USB como parte do computador; o mouse ligado nelas sumia da lista.
+    #[test]
+    fn mouse_in_a_port_marked_internal_still_shows() {
+        let usb = |id: &str, name: &str| node(id, "USB", PC, name);
+        let part = |id: &str, class: &str, up: &str| Node { parent: Some(up.into()), ..node(id, class, PC, "") };
+        let (a, b, c, d) = (r"USB\VID_1D57&PID_FA60\1", r"USB\VID_9999&PID_0001\1", r"USB\VID_8888&PID_0002\1", r"USB\VID_7777&PID_0003\1");
+        let n = [
+            usb(a, "2.4G Wireless Receiver"),
+            part(r"HID\VID_1D57&PID_FA60&MI_00\7&A", "Keyboard", a),
+            part(r"HID\VID_1D57&PID_FA60&MI_01\7&B", "Mouse", a),
+            usb(b, "Mouse qualquer"),
+            part(r"HID\VID_9999&PID_0001\7&C", "Mouse", b),
+            usb(c, "Teclado do notebook"),
+            part(r"HID\VID_8888&PID_0002&MI_00\7&D", "Keyboard", c),
+            usb(d, "Touch"),
+            part(r"HID\VID_7777&PID_0003&COL01\7&E", "Mouse", d),
+            part(r"HID\VID_7777&PID_0003&COL02\7&F", "HIDClass", d),
+        ];
+        let i = [iface(&n[1].id, 1, 6, 0), iface(&n[2].id, 1, 2, 1), iface(&n[4].id, 1, 2, 0), iface(&n[6].id, 1, 6, 0), iface(&n[8].id, 1, 2, 0), iface(&n[9].id, 0x0D, 5, 0)];
+        let mut r: Vec<_> = run(&n, &i).iter().map(|f| (f.device.vid.unwrap(), f.device.kind, f.internal)).collect();
+        r.sort_by_key(|x| x.0);
+        assert_eq!(r, [(0x1D57, DeviceKind::Mouse, false), (0x7777, DeviceKind::Mouse, true), (0x8888, DeviceKind::Keyboard, true), (0x9999, DeviceKind::Mouse, false)]);
+        let s = seen(&n, &i);
+        assert_eq!((s.len(), s[0].usb.as_deref(), s[0].internal), (4, Some("1D57:FA60"), true));
+        assert_eq!(s[0].hid, ["0001/0002", "0001/0006"]);
+    }
+
+    #[test]
+    fn unnamed_dongle_with_its_own_mouse_interface_is_a_mouse() {
+        let n = [node(r"USB\VID_9999&PID_0001\1", "USB", "k", "2.4G Receiver"), node(r"HID\VID_9999&PID_0001&MI_00\7&A", "Keyboard", "k", ""), node(r"HID\VID_9999&PID_0001&MI_01\7&B", "Mouse", "k", "")];
+        assert_eq!(run(&n, &[iface(&n[1].id, 1, 6, 0), iface(&n[2].id, 1, 2, 1)])[0].device.kind, DeviceKind::Mouse);
+        // Sem nenhuma leitura HID, a classe do Windows basta para ele aparecer.
+        assert_eq!(run(&n[2..], &[])[0].device.kind, DeviceKind::Mouse);
     }
 
     #[test]

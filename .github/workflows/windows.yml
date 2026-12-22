@@ -94,7 +94,7 @@ jobs:
   atualizacao:
     name: Atualização de uma versão para outra
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 30
     env:
       # Só o caminho da atualização está em prova aqui; sem LTO a segunda compilação leva minutos a menos.
       CARGO_PROFILE_RELEASE_LTO: "off"

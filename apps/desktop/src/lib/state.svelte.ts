@@ -4,7 +4,7 @@ import { motion } from "./motion.svelte.ts";
 import type { AudioState, Device, Group, Profile, Settings, Snapshot, Software, Update } from "./types.ts";
 
 export type PageName = "home" | "drivers" | "audio" | "lighting" | "battery" | "diag" | "profiles" | "compat" | "settings";
-export type Page = { name: PageName } | { name: "device"; id: string; group?: Group };
+export type Page = { name: PageName; tab?: "list" } | { name: "device"; id: string; group?: Group };
 
 class App {
   api!: Api;

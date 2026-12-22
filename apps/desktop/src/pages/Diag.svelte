@@ -6,10 +6,12 @@
   import { app, text, title } from "../lib/state.svelte.ts";
   import type { DiagEvent } from "../lib/types.ts";
   import Icon from "../ui/Icon.svelte";
+  import Seen from "../ui/Seen.svelte";
 
-  type Tab = "mouse" | "keyboard" | "pad" | "sound";
-  const TABS: [Tab, string][] = [["mouse", "Mouse"], ["keyboard", "Teclado"], ["pad", "Controle"], ["sound", "Som"]];
-  let tab = $state<Tab>("mouse");
+  type Tab = "mouse" | "keyboard" | "pad" | "sound" | "list";
+  const TABS: [Tab, string][] = [["mouse", "Mouse"], ["keyboard", "Teclado"], ["pad", "Controle"], ["sound", "Som"], ["list", "Aparelhos"]];
+  let tab = $state<Tab>(app.page.name === "diag" && app.page.tab ? app.page.tab : "mouse");
+  let moving = $state<string | null>(null);
   let error = $state("");
 
   type Rate = Extract<DiagEvent, { type: "rate" }>;
@@ -32,6 +34,7 @@
     rate = null; from = null; clicks = {}; doubles = []; wheel = 0; keys = {}; most = 0;
   }
   function take(e: DiagEvent) {
+    if (tab === "list") { if (e.type !== "key" && e.usb) moving = e.usb; return; }
     if (e.type === "key") {
       if (tab !== "keyboard") return;
       from = e.device;
@@ -108,6 +111,7 @@
           {:else}<p class="dim">{t("Clique devagar, uma vez por vez. Se um clique contar dois em menos de 40 ms, aparece um aviso aqui.")}</p>{/if}
         </article>
       </div>
+    {:else if tab === "list"}<Seen {moving} />
     {:else if tab === "keyboard"}
       <article class="card kb">
         <div class="board">

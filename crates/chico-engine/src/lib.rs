@@ -37,6 +37,8 @@ type Session = Arc<Mutex<Option<Box<dyn Driver>>>>;
 #[derive(Default, Clone)]
 struct State {
     devices: Vec<Device>,
+    /// Peças que parecem ser do próprio computador; aparecem só no Diagnóstico.
+    hidden: Vec<Device>,
     controls: HashMap<String, Vec<Control>>,
     binds: HashMap<String, Bind>,
     sessions: HashMap<String, Session>,
@@ -176,7 +178,8 @@ impl Engine {
                 return;
             }
         };
-        let found = group::group(&nodes, &ifaces, &self.catalog);
+        let (hidden, found): (Vec<_>, Vec<_>) =
+            group::group(&nodes, &ifaces, &self.catalog).into_iter().partition(|f| f.internal && self.store.device_data(&f.device.id)["show"] != true);
         let monitors = self.sys.monitors(false).unwrap_or_default();
 
         let mut list: Vec<(Device, Option<Bind>, Option<u8>)> = vec![];
@@ -209,7 +212,7 @@ impl Engine {
                 .collect();
             hs.into_iter().filter_map(|h| h.join().ok()).collect()
         });
-        let mut new = State::default();
+        let mut new = State { hidden: hidden.into_iter().map(|f| f.device).collect(), ..Default::default() };
         for p in probed {
             if let Some(b) = p.bind {
                 new.binds.insert(p.device.id.clone(), b);
@@ -905,6 +908,26 @@ impl Engine {
 
     // Diagnóstico ---------------------------------------------------------------------------------
 
+    /// O que o Windows enxerga, com o destino que o aplicativo deu a cada item.
+    fn seen(&self) -> Result<Value> {
+        let list = group::seen(&self.sys.nodes()?, &self.sys.ifaces()?);
+        let s = self.state.lock();
+        let owner = |l: &[Device], id: &str| l.iter().find(|d| d.instance_ids.iter().any(|x| x.eq_ignore_ascii_case(id))).map(|d| d.id.clone());
+        Ok(list
+            .into_iter()
+            .map(|x| {
+                let (shown, hidden) = (owner(&s.devices, &x.instance), owner(&s.hidden, &x.instance));
+                let by_hand = shown.as_ref().is_some_and(|i| self.store.device_data(i)["show"] == true);
+                json!({
+                    "name": x.name, "usb": x.usb, "bluetooth": x.bluetooth, "internal": x.internal, "problem": x.problem,
+                    "classes": x.classes, "hid": x.hid, "byHand": by_hand,
+                    "state": if shown.is_some() { "shown" } else if hidden.is_some() { "hidden" } else { "other" },
+                    "device": shown.or(hidden),
+                })
+            })
+            .collect())
+    }
+
     fn input_test(self: &Arc<Self>, on: bool) -> Result<()> {
         if !on {
             return self.sys.input_test(None);
@@ -918,6 +941,7 @@ impl Engine {
                 let s = e.state.lock();
                 s.devices.iter().find(|d| d.instance_ids.iter().any(|x| x.eq_ignore_ascii_case(&i))).map(|d| d.id.clone())
             });
+            v["usb"] = json!(v["device"].as_str().and_then(group::vid_pid).map(|(v, p)| format!("{v:04X}:{p:04X}")));
             v["device"] = json!(id);
             (e.emit)("diag", v);
         })))
@@ -956,14 +980,14 @@ impl Engine {
             }
             "devices.patch" => {
                 let p: Map<String, Value> = arg(a, "patch")?;
-                if let Some(k) = p.keys().find(|k| !["nickname", "finish", "model", "kind"].contains(&k.as_str())) {
+                if let Some(k) = p.keys().find(|k| !["nickname", "finish", "model", "kind", "show"].contains(&k.as_str())) {
                     return Err(Error::Invalid(k.clone()));
                 }
                 if let Some(k) = p.get("kind").filter(|k| !k.is_null()) {
                     serde_json::from_value::<DeviceKind>(k.clone())?;
                 }
                 let id = id()?;
-                let model = p.contains_key("model") || p.contains_key("kind");
+                let model = ["model", "kind", "show"].iter().any(|k| p.contains_key(*k));
                 let nick = p.get("nickname").cloned();
                 self.store.patch_device(&id, Value::Object(p))?;
                 if model {
@@ -1043,6 +1067,7 @@ impl Engine {
                 self.open_software(&arg::<String>(a, "id")?, arg::<String>(a, "what")? == "page")?;
                 Value::Null
             }
+            "diag.seen" => self.seen()?,
             "diag.input" => {
                 self.input_test(arg(a, "on")?)?;
                 Value::Null

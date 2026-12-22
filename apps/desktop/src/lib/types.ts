@@ -92,7 +92,9 @@ export interface BatteryView {
   analysis: { drain_per_hour: number | null; hours_left: number | null; observed_hours: number; observed_drop: number; confidence: number };
 }
 export interface CatalogEntry { vendor: string; model: string; kind: Kind; vid: string; pids: string[]; protocol: string | null; level: Device["level"] }
-export type DiagEvent = { device: string | null } & (
+/** Item do USB ou Bluetooth como o Windows o vê. `hidden`: parece peça do computador e ficou fora do Início. */
+export interface Seen { instance: string; name: string; usb: string | null; bluetooth: boolean; internal: boolean; problem: number; classes: string[]; hid: string[]; byHand: boolean; state: "shown" | "hidden" | "other"; device: string | null }
+export type DiagEvent = { device: string | null; usb?: string | null } & (
   | { type: "rate"; hz: number; average: number; peak: number; jitter_us: number; samples: number }
   | { type: "button"; button: string; down: boolean }
   | { type: "double_click"; button: string; ms: number }

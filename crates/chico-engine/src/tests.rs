@@ -411,7 +411,7 @@ fn unknown_device_can_be_corrected_by_hand() {
     let (o, mut i, _) = sim::delux(0x0001);
     i.truncate(2);
     i.iter_mut().for_each(|x| x.vid = 0x1234);
-    let l = lab(o, i, "2.4G Wireless Receiver");
+    let l = lab(o, i, "Aparelho sem marca");
     let d = first(&l);
     assert_eq!(d["kind"], "keyboard");
     let patch = |p: Value| call(&l, "devices.patch", json!({"device": d["id"], "patch": p}));
@@ -450,4 +450,28 @@ fn mouse_that_wakes_up_is_read_without_replugging() {
     let r = call(&l, "devices.apply", json!({"device": d["id"], "values": {"dpi": {"active": 0, "stages": [{"x": 1603, "y": 1603}]}, "polling_rate": 2000}})).unwrap();
     assert_eq!((value(&r, "dpi")["stages"][0]["x"].as_u64(), value(&r, "polling_rate").as_u64()), (Some(1600), Some(2000)));
     assert!(!h.lock().onboard);
+}
+
+/// Entrada USB do notebook marcada como parte do computador: o que ficou de fora aparece no Diagnóstico e pode ser trazido.
+#[test]
+fn hidden_part_can_be_brought_to_the_home_page() {
+    let (o, mut i, _) = sim::delux(0x0001);
+    i.truncate(1);
+    i[0].vid = 0x1234;
+    let l = lab(o, i, "Teclado interno");
+    let top = l.sys.w.lock().nodes[0].id.clone();
+    for n in &mut l.sys.w.lock().nodes {
+        n.container = Some("00000000-0000-0000-ffff-ffffffffffff".into());
+        n.parent = (n.id != top).then(|| top.clone());
+    }
+    l.e.refresh();
+    assert!(l.e.snapshot()["devices"].as_array().unwrap().is_empty());
+    let s = call(&l, "diag.seen", json!({})).unwrap()[0].clone();
+    assert_eq!((s["usb"].as_str(), s["state"].as_str(), s["internal"].as_bool()), (Some("1234:0001"), Some("hidden"), Some(true)), "{s}");
+    call(&l, "devices.patch", json!({"device": s["device"], "patch": {"show": true}})).unwrap();
+    assert_eq!(first(&l)["id"], s["device"]);
+    let s = call(&l, "diag.seen", json!({})).unwrap()[0].clone();
+    assert_eq!((s["state"].as_str(), s["byHand"].as_bool()), (Some("shown"), Some(true)));
+    call(&l, "devices.patch", json!({"device": s["device"], "patch": {"show": null}})).unwrap();
+    assert!(l.e.snapshot()["devices"].as_array().unwrap().is_empty());
 }

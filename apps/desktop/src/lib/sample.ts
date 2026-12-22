@@ -151,6 +151,12 @@ export function sample(): Api {
       const all = (await import("../../../../catalog/devices.json")).default as unknown as (CatalogEntry & { name: string; protocol?: { family: string } })[];
       return all.map((d) => ({ vendor: d.vendor[0]!.toUpperCase() + d.vendor.slice(1), model: d.name, kind: d.kind ?? "other", vid: d.vid, pids: d.pids, protocol: d.protocol?.family ?? null, level: d.protocol ? "yellow" : "blue" }));
     },
+    "diag.seen": () => [
+      { instance: "1", name: "2.4G Wireless Receiver", usb: "1D57:FA60", bluetooth: false, internal: true, problem: 0, classes: ["HIDClass", "Keyboard", "Mouse", "USB"], hid: ["0001/0002", "0001/0006", "000A/0000"], byHand: false, state: "shown", device: "mouse" },
+      { instance: "2", name: "Integrated Keyboard", usb: "048D:C966", bluetooth: false, internal: true, problem: 0, classes: ["HIDClass", "Keyboard", "USB"], hid: ["0001/0006"], byHand: false, state: "hidden", device: "x" },
+      { instance: "3", name: "Integrated Camera", usb: "04F2:B7B6", bluetooth: false, internal: true, problem: 0, classes: ["Camera", "USB"], hid: [], byHand: true, state: "shown", device: "y" },
+      { instance: "4", name: "", usb: "8087:0033", bluetooth: false, internal: true, problem: 0, classes: ["Bluetooth", "USB"], hid: [], byHand: false, state: "other", device: null },
+    ],
     "diag.input": ({ on }: { on: boolean }) => {
       inputs.abort();
       if (!on) return;
@@ -159,7 +165,7 @@ export function sample(): Api {
       const bt = ["left", "middle", "right"];
       addEventListener("pointerdown", (e) => diag({ type: "button", device: "mouse", button: bt[e.button] ?? "back", down: true }), o);
       addEventListener("pointerup", (e) => diag({ type: "button", device: "mouse", button: bt[e.button] ?? "back", down: false }), o);
-      addEventListener("pointermove", () => diag({ type: "rate", device: "mouse", hz: 998, average: 994, peak: 1003, jitter_us: 41, samples: 900 }), o);
+      addEventListener("pointermove", () => diag({ type: "rate", device: "mouse", usb: "1D57:FA60", hz: 998, average: 994, peak: 1003, jitter_us: 41, samples: 900 }), o);
       for (const n of ["keydown", "keyup"] as const) addEventListener(n, (e) => { if (scan[e.code]) diag({ type: "key", device: "kb", scan: scan[e.code]!, down: n === "keydown" }); }, o);
     },
   };

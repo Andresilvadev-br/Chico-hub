@@ -98,7 +98,7 @@ async function run([W, H], scale) {
   for (const n of PAGES) await step(n, async () => { await p.click(`nav [data-page=${n}]`); await look(n); });
   await step("diag", async () => {
     await p.click("nav [data-page=diag]");
-    for (const [i, n] of [[1, "teclado"], [2, "controle"], [3, "som"]]) { await p.click(`main [role=tab] >> nth=${i}`); await look(`diag-${n}`, 100); }
+    for (const [i, n] of [[1, "teclado"], [2, "controle"], [3, "som"], [4, "aparelhos"]]) { await p.click(`main [role=tab] >> nth=${i}`); await look(`diag-${n}`, 100); }
   });
   await step("fabricantes", async () => { await p.click("nav [data-page=drivers]"); await p.click("main .more"); await look("drivers-todos", 200); });
   await step("aparelho", async () => { await p.click("nav [data-page=home]"); await p.waitForTimeout(600); await p.click('article .hit[aria-label*="SUPERLIGHT"]'); await look("aparelho", 1000); });
