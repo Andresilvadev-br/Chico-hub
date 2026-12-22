@@ -154,7 +154,7 @@
             {@const exp = !!open[s.id]}
             <article class="strip" class:exp class:cut={s.muted}>
               <div class="head">
-                {#if kind === "input"}<span class="badge" style:--c={s.color}><Icon name="microphone" size={18} /></span>{:else}<AppIcon id={s.id} name={s.name} color={s.color} />{/if}
+                {#if kind === "input"}<span class="badge" style:--c="var(--text)"><Icon name="microphone" size={18} /></span>{:else}<AppIcon id={s.id} name={s.name} color={s.color} />{/if}
                 <div class="who"><h3>{s.name}</h3><Meter id={s.id} {register} /></div>
                 {@render mute(s.muted, s.name, () => { s.muted = !s.muted; save(); }, kind === "input")}
                 <button class="btn icon quiet chev" aria-expanded={exp} aria-label={t(exp ? "Ocultar envios de {d}" : "Mostrar envios de {d}", { d: s.name })} onclick={() => (open[s.id] = !exp)}><Icon name="chevron" /></button>
@@ -191,7 +191,7 @@
             <span class="in" data-in={o.id}></span>
             <span class="pic"><DeviceArt kind={o.kind} finish={o.finish} vendor={o.vendor} model={o.model} /></span>
             <div class="info">
-              <div class="row"><h3>{o.name}</h3>
+              <div class="row title"><h3>{o.name}</h3>
                 {#if o.isDefault}<span class="def">{t("Saída padrão")}</span>{:else}<button class="def set" onclick={() => setDefault(o.id)}>{t("Tornar padrão")}</button>{/if}
               </div>
               <p class="dim num">{o.format}</p>
@@ -255,13 +255,14 @@
   .pic { height: clamp(100px, 16vh, 200px); }
   .info { display: grid; gap: 8px; min-width: 0; }
   .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
+  .title { flex-wrap: wrap; gap: 0 10px; }
   .info p { font-size: 14px; margin-top: -8px; }
   .def { flex: none; font-size: 13px; font-weight: 560; color: var(--dim); }
   .set { color: var(--accent-text); padding: 4px 0; }
   .set:hover { text-decoration: underline; }
-  @media (max-width: 1150px) { .board { grid-template-columns: minmax(330px, 1fr) 70px minmax(300px, 1fr); } }
+  @container page (max-width: 1060px) { .board { grid-template-columns: minmax(330px, 1fr) 70px minmax(300px, 1fr); } }
   /* Sem largura para os fios: as saídas descem e cada envio é escolhido no menu do cartão. */
-  @media (max-width: 900px) {
+  @container page (max-width: 812px) {
     .board { grid-template-columns: minmax(0, 1fr); gap: 18px; }
     .right { grid-column: 1; position: static; }
     svg, .port, .ports, .in { display: none; }

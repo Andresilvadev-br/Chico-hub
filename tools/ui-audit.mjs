@@ -22,6 +22,8 @@ function inspect() {
     if (!node || e.closest(".sr, svg, select, table.sr") || !e.checkVisibility({ opacityProperty: true })) continue;
     const s = getComputedStyle(e);
     if (e.scrollWidth > e.clientWidth + 1 && s.overflowX === "hidden" && s.textOverflow !== "ellipsis") say("cortado", e);
+    if (/^H[1-3]$/.test(e.tagName) && e.scrollWidth > e.clientWidth + 1 && s.overflowX === "hidden") say("título abreviado", e);
+    if (e.closest("main .card") && e.closest("main .card").clientWidth > 2600 && e.closest(".cols")) say("esticado", e);
     const r = document.createRange();
     r.selectNodeContents(node);
     for (const q of r.getClientRects()) {

@@ -7,8 +7,12 @@ const { chromium } = require("playwright-core");
 const [exe, out] = process.argv.slice(2);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const bad = [];
+// O WebView2 ignora a variável de ambiente quando o programa roda elevado, como no GitHub; a política do Windows vale sempre.
+const POLICY = "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments";
+const flags = (v) => execSync(`reg add "${POLICY}" /v chico-hub.exe /t REG_SZ /d "${v}" /f`);
 for (const scale of [1, 1.25, 1.5, 1.75, 2]) {
-  const app = spawn(exe, [], { env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=9222 --force-device-scale-factor=${scale}` } });
+  flags(`--remote-debugging-port=9222 --force-device-scale-factor=${scale}`);
+  const app = spawn(exe, []);
   let browser;
   for (let i = 0; i < 60 && !browser; i++) {
     await wait(500);
@@ -45,4 +49,5 @@ for (const scale of [1, 1.25, 1.5, 1.75, 2]) {
   app.kill();
   await wait(1500);
 }
+execSync(`reg delete "${POLICY}" /v chico-hub.exe /f`);
 if (bad.length) { console.error(bad.join("\n")); process.exit(1); }

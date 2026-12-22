@@ -57,5 +57,5 @@
   .big { font-size: 40px; font-stretch: 112%; font-weight: 700; line-height: 1.15; }
   .low { color: var(--warn); }
   .small { font-size: 13px; }
-  @media (max-width: 1000px) { .card { grid-template-columns: minmax(0, 1fr); } }
+  @container page (max-width: 912px) { .card { grid-template-columns: minmax(0, 1fr); } }
 </style>

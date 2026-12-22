@@ -81,6 +81,7 @@
 {/if}
 
 <style>
+  .cols > .scroll { max-width: 1500px; }
   .cols { display: grid; grid-template-columns: clamp(220px, 22vw, 340px) minmax(0, 1fr); gap: var(--gap); min-height: 0; }
   .list { overflow: auto; display: grid; align-content: start; gap: 8px; }
   .it { display: grid; gap: 1px; width: 100%; padding: 13px 16px; border-radius: var(--r); background: var(--tile); text-align: left; }
@@ -103,5 +104,5 @@
   .add .field { flex: 1; max-width: 320px; }
   .line .prio { width: 78px; text-align: right; }
   .saved li { display: flex; justify-content: space-between; gap: 20px; padding: 10px 0; border-top: 1px solid var(--line); }
-  @media (max-width: 1000px) { .cols { grid-template-columns: 180px minmax(0, 1fr); } .line { flex-wrap: wrap; gap: 12px; } .line > div { flex: 1 1 240px; } }
+  @container page (max-width: 912px) { .cols { grid-template-columns: 180px minmax(0, 1fr); } .line { flex-wrap: wrap; gap: 12px; } .line > div { flex: 1 1 240px; } }
 </style>

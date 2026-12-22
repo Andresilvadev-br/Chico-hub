@@ -91,5 +91,5 @@
   dl { display: grid; gap: 10px; margin: 0; }
   dl div { display: grid; grid-template-columns: 160px minmax(0, 1fr); }
   dd { margin: 0; user-select: text; overflow-wrap: anywhere; }
-  @media (max-width: 1000px) { section, section.wide { grid-template-columns: minmax(230px, 0.6fr) minmax(0, 1fr); } .nick, dl div { grid-template-columns: minmax(0, 1fr); gap: 4px; } .link { flex-wrap: wrap; } }
+  @container page (max-width: 912px) { section, section.wide { grid-template-columns: minmax(230px, 0.6fr) minmax(0, 1fr); } .nick, dl div { grid-template-columns: minmax(0, 1fr); gap: 4px; } .link { flex-wrap: wrap; } }
 </style>

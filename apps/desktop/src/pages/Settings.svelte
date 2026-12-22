@@ -75,14 +75,15 @@
 </section>
 
 <style>
-  .page .cols { display: block; columns: min(440px, 100%); column-gap: 14px; }
+  .page .cols { display: block; columns: 440px; column-gap: 14px; }
   .card { display: grid; gap: 20px; break-inside: avoid; margin-bottom: 14px; }
   .line { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 38px; }
   .line p { max-width: 52ch; font-size: 14px; }
+  .line .seg { flex: none; }
   .w { width: 220px; }
   .two { display: flex; gap: 8px; flex: none; }
   .sw { display: flex; gap: 11px; }
   .sw button { width: 26px; height: 26px; border-radius: 50%; }
   .sw [aria-checked="true"] { outline: 2px solid var(--text); outline-offset: 2px; }
-  @media (max-width: 620px) { .line { flex-wrap: wrap; } }
+  @container page (max-width: 532px) { .line { flex-wrap: wrap; } }
 </style>

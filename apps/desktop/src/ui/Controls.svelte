@@ -142,5 +142,5 @@
   .apply { display: flex; align-items: center; gap: 10px; padding: 12px 14px 12px 20px; border-radius: var(--r); background: var(--raised); border: 1px solid var(--line); }
   .diff { flex: 1; display: flex; flex-wrap: wrap; gap: 2px 20px; min-width: 0; font-size: 14px; }
   .err { color: var(--bad); }
-  @media (max-width: 1000px) { .apply { flex-wrap: wrap; justify-content: flex-end; padding: 12px 14px; } .diff { flex: 1 1 100%; max-height: 66px; overflow: auto; } }
+  @container page (max-width: 912px) { .apply { flex-wrap: wrap; justify-content: flex-end; padding: 12px 14px; } .diff { flex: 1 1 100%; max-height: 66px; overflow: auto; } }
 </style>

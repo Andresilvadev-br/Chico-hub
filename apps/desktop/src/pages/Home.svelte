@@ -104,7 +104,7 @@
     flex: 1 1 0; min-width: 0; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 4px; padding: clamp(14px, 1.3vw, 24px);
     background: radial-gradient(75% 58% at 50% 56%, var(--tile-lit), var(--tile)); overflow: hidden;
   }
-  h2 { font-size: clamp(16px, 1.18vw + 2px, 25px); line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  h2 { font-size: clamp(16px, 1vw + 2px, 22px); line-height: 1.2; overflow-wrap: anywhere; }
   .hit { position: absolute; inset: 0; border-radius: inherit; }
   .hit:hover { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 22%, transparent); }
   .hit:focus-visible { outline-offset: -3px; }

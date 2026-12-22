@@ -132,7 +132,8 @@
   .win { display: flex; }
   .win button { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 8px; color: var(--dim); }
   .win button:hover { background: var(--raised); color: var(--text); }
-  main { position: relative; min-height: 0; padding: 0 var(--gap) var(--gap) 0; overflow: hidden; }
+  /* As páginas se ajustam ao espaço que sobra ao lado do menu, aberto ou fechado. */
+  main { container: page / inline-size; position: relative; min-height: 0; padding: 0 var(--gap) var(--gap) 0; overflow: hidden; }
   @media (max-height: 640px) { .item { height: 40px; } nav { gap: 2px; } .item:first-child { margin-bottom: 8px; } header { height: 62px; } }
   @media (max-width: 900px) { .profile { flex: 0 1 220px; width: auto; min-width: 130px; } .sample { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .upd { padding: 0 12px; font-size: 14px; } }
 </style>

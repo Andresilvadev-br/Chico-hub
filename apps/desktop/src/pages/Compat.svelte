@@ -63,5 +63,5 @@
   .search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--text); user-select: text; }
   .tbl { overflow-x: auto; margin: 0 -8px; }
   tr { content-visibility: auto; }
-  @media (max-width: 1000px) { li { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 20px; } .why { grid-column: 1 / -1; } .search { margin: 0; width: 100%; } }
+  @container page (max-width: 912px) { li { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 20px; } .why { grid-column: 1 / -1; } .search { margin: 0; width: 100%; } }
 </style>
