@@ -1,0 +1,19 @@
+{
+  "sobre": "Aparelhos que usam o mesmo corpo. Um modelo 3D serve à família; muda só o que está em 'muda'. 'prova': contorno = fotos de topo do catálogo comparadas ponto a ponto (diferença média em % do comprimento) e conferidas a olho; loja = o próprio fabricante vende as versões na mesma página.",
+  "familias": [
+    {"corpo": "vxe_r1", "membros": ["VXE Dragonfly R1 S", "R1 N", "R1 SE+", "R1", "R1 Pro", "R1 Pro Max"], "muda": ["sensor", "bateria", "nome na lateral", "cores"], "prova": "loja", "modelo": "vxe_r1.py"},
+    {"corpo": "superlight", "membros": ["PRO X SUPERLIGHT", "PRO X SUPERLIGHT 2"], "muda": ["sensor", "porta USB", "peças de baixo"], "prova": "contorno 0,16", "modelo": "superlight2.py", "nota": "o PRO X3 SUPERSTRIKE tem o mesmo contorno (0,15), mas as teclas e a cor são diferentes: precisa de peças próprias"},
+    {"corpo": "fun60", "membros": ["Akko/MonsGeek FUN60 Pro", "FUN60 Max"], "muda": ["placa", "conexão", "teclas"], "prova": "loja + fotos iguais", "modelo": "fun60.py", "nota": "o FUN60 Ultra é de alumínio e não foi conferido"},
+    {"corpo": "atk_f1", "membros": ["ATK Blazing Sky F1", "F1 V2", "F1 V3", "Pokémon F1 V3"], "muda": ["sensor", "estampa", "transparência"], "prova": "contorno 0,08 a 0,15", "modelo": null},
+    {"corpo": "atk_x1", "membros": ["ATK Blazing Sky X1", "X1 V2"], "muda": ["sensor", "cores"], "prova": "contorno 0,10", "modelo": null},
+    {"corpo": "atk_z1", "membros": ["ATK Blazing Sky Z1", "Z1 V2"], "muda": ["sensor", "cores"], "prova": "contorno 0,23", "modelo": null},
+    {"corpo": "atk_u2", "membros": ["ATK Blazing Sky U2", "U2 V2 Superlight"], "muda": ["sensor", "peso"], "prova": "contorno 0,16", "modelo": null, "nota": "o U2 Mini tem a mesma forma em tamanho menor"},
+    {"corpo": "attackshark_x11", "membros": ["Attack Shark X11", "X11 SE", "X11 PRO"], "muda": ["sensor", "base de carga"], "prova": "contorno 0,13 a 0,15", "modelo": null},
+    {"corpo": "attackshark_v3", "membros": ["Attack Shark V3 PRO", "V3 ULTRA"], "muda": ["sensor", "base de carga"], "prova": "contorno 0,06", "modelo": null},
+    {"corpo": "attackshark_x3", "membros": ["Attack Shark X3 PRO", "X3 MAX"], "muda": ["sensor"], "prova": "contorno 0,11", "modelo": null},
+    {"corpo": "haste2_sem_fio", "membros": ["HyperX Pulsefire Haste 2 Core Wireless", "Haste 2 S", "Haste 2 Pro"], "muda": ["sensor", "bateria", "pés"], "prova": "contorno 0,03 a 0,10", "modelo": null},
+    {"corpo": "haste3", "membros": ["HyperX Pulsefire Haste 3", "Haste 3 Pro"], "muda": ["sensor"], "prova": "contorno 0,08", "modelo": null},
+    {"corpo": "saga", "membros": ["HyperX Pulsefire Saga", "Saga Pro"], "muda": ["sensor", "cabo", "fundo"], "prova": "contorno 0,04", "modelo": null}
+  ],
+  "sem_foto_de_topo_utilizavel": "24 dos 119 mouses do catálogo não puderam ser comparados (Redragon e parte dos Logitech)."
+}
