@@ -111,7 +111,7 @@ export function sample(): Api {
   const pace = (s: Software, transfer: Transfer | null) => { s.transfer = transfer; send("transfer", { id: s.id, transfer: structuredClone(transfer) }); };
   const base: Transfer = { state: "downloading", received: 0, total: 48e6, signer: null, error: null, reboot: false };
   // Só no servidor de desenvolvimento: o navegador faz as vezes do Raw Input.
-  const inputs = new AbortController();
+  let inputs = new AbortController();
   const diag = (e: DiagEvent) => send("diag", e);
   const scan: Record<string, number> = { KeyQ: 0x10, KeyW: 0x11, KeyA: 0x1e, KeyS: 0x1f, KeyD: 0x20, Space: 0x39 };
   let back: ((keep: boolean) => void) | undefined;
@@ -148,7 +148,9 @@ export function sample(): Api {
       return all.map((d) => ({ vendor: d.vendor[0]!.toUpperCase() + d.vendor.slice(1), model: d.name, kind: d.kind ?? "other", vid: d.vid, pids: d.pids, protocol: d.protocol?.family ?? null, level: d.protocol ? "yellow" : "blue" }));
     },
     "diag.input": ({ on }: { on: boolean }) => {
-      if (!on) return inputs.abort();
+      inputs.abort();
+      if (!on) return;
+      inputs = new AbortController();
       const o = { signal: inputs.signal };
       const bt = ["left", "middle", "right"];
       addEventListener("pointerdown", (e) => diag({ type: "button", device: "mouse", button: bt[e.button] ?? "back", down: true }), o);

@@ -1,15 +1,20 @@
-<script lang="ts">
+<script lang="ts" module>
   import { Draggable } from "gsap/Draggable";
   import { InertiaPlugin } from "gsap/InertiaPlugin";
+  import { gsap } from "../lib/motion.svelte.ts";
+  // Uma vez só: cada registro do Draggable soma ouvintes na janela.
+  gsap.registerPlugin(Draggable, InertiaPlugin);
+</script>
+
+<script lang="ts">
   import { lightOn } from "../lib/ambient.ts";
   import { t } from "../lib/i18n.svelte.ts";
-  import { D, draw, gsap, motion } from "../lib/motion.svelte.ts";
+  import { D, draw, motion } from "../lib/motion.svelte.ts";
   import { toneOf } from "../lib/photo.ts";
   import type { Relit } from "../lib/relight.ts";
   import type { Device, Group } from "../lib/types.ts";
   import DeviceArt from "./DeviceArt.svelte";
   import Icon, { type IconName } from "./Icon.svelte";
-  gsap.registerPlugin(Draggable, InertiaPlugin);
 
   /** Palco do aparelho: aproximação, arraste com inércia, luz que segue o cursor e linhas até cada grupo de ajustes. */
   let { device, active, onpick, isPhoto = $bindable(false) }: { device: Device; active?: Group; onpick: (g: Group) => void; isPhoto?: boolean } = $props();

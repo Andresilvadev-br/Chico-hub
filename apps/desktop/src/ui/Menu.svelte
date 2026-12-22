@@ -22,6 +22,7 @@
   function drop(el: HTMLElement) {
     const r = root.getBoundingClientRect(), up = innerHeight - r.bottom < Math.min(el.scrollHeight, 340) + 14 && r.top > innerHeight - r.bottom;
     if (up) el.classList.add("up");
+    if (r.left + el.offsetWidth > innerWidth - 8) el.classList.add("end");
     el.style.maxHeight = `${Math.min(340, (up ? r.top : innerHeight - r.bottom) - 16)}px`;
     el.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest" });
     gsap.fromTo(el, { opacity: 0, scaleY: 0.92, y: motion.px(up ? 6 : -6), transformOrigin: up ? "50% 100%" : "50% 0%" }, { opacity: 1, scaleY: 1, y: 0, duration: motion.d(D.micro), clearProps: "transform" });
@@ -45,7 +46,7 @@
     <ul role="listbox" aria-label={label} use:drop out:shut>
       {#each options as o (o.value)}
         <li><button role="option" aria-selected={o.value === value} onclick={() => { open = false; onselect(o.value); }}>
-          <span>{o.label}</span>{#if o.value === value}<Icon name="check" size={17} />{/if}
+          <span class="o">{o.label}</span>{#if o.value === value}<Icon name="check" size={17} />{/if}
         </button></li>
       {/each}
     </ul>
@@ -61,9 +62,11 @@
   .cur { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .small .top { height: 28px; padding: 0 4px 0 0; background: none; box-shadow: none; font-size: 14px; font-weight: 520; gap: 6px; }
   .small .cur { flex: 0 1 auto; }
-  ul { position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; min-width: max(100%, 200px); padding: 6px; border-radius: 13px; background: var(--raised); box-shadow: var(--metal), var(--shadow); overflow: auto; }
+  ul { position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; min-width: max(100%, 200px); max-width: calc(100vw - 24px); padding: 6px; border-radius: 13px; background: var(--raised); box-shadow: var(--metal), var(--shadow); overflow: auto; }
   ul:global(.up) { top: auto; bottom: calc(100% + 6px); }
+  ul:global(.end) { left: auto; right: 0; }
   li button { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; min-height: 36px; padding: 0 10px; border-radius: 8px; text-align: left; white-space: nowrap; }
+  .o { overflow: hidden; text-overflow: ellipsis; }
   li button:hover, li button:focus-visible { background: color-mix(in srgb, var(--text) 9%, transparent); }
   li button[aria-selected="true"] { color: var(--accent-text); }
 </style>

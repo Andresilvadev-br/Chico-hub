@@ -44,6 +44,8 @@
 
   /* As caixas são do GSAP: o Svelte nunca recria um bloco ao reorganizar, então nenhuma foto pisca. */
   const tiles = new Map<string, HTMLElement>();
+  /** Cada bloco guarda o próprio deslocamento: cortá-lo inteiro evita animação que nunca começa e segura a tela na memória. */
+  const moves = new Map<HTMLElement, gsap.core.Tween>();
   let shape = "";
   let entered = false;
   const place = (b: Box) => ({ x: b.x, y: b.y, width: b.w, height: b.h });
@@ -55,11 +57,11 @@
     ids.forEach((id, i) => {
       const el = tiles.get(id);
       if (!el) return;
-      gsap.killTweensOf(el, "x,y,width,height");
+      moves.get(el)?.kill();
       const fresh = !el.dataset.placed;
       el.dataset.placed = "1";
       if (!soft || fresh) gsap.set(el, place(boxes[i]!));
-      else gsap.to(el, { ...place(boxes[i]!), duration: 0.5, ease: "move", overwrite: false });
+      else moves.set(el, gsap.to(el, { ...place(boxes[i]!), duration: 0.5, ease: "move", overwrite: false }));
       // Aparelho que acabou de chegar: a luz varre a peça e a imagem assenta.
       if (soft && fresh) show(el, id);
       if (soft && flat) gsap.fromTo(el.querySelectorAll(".pic, .id, .foot"), { opacity: 0 }, { opacity: 1, duration: 0.4, delay: 0.12, clearProps: "opacity" });
@@ -98,7 +100,7 @@
   function tile(el: HTMLElement, id: string) {
     tiles.set(id, el);
     const f = follow(el);
-    return { destroy() { f.destroy(); if (tiles.get(id) === el) tiles.delete(id); } };
+    return { destroy() { f.destroy(); moves.get(el)?.kill(); moves.delete(el); if (tiles.get(id) === el) tiles.delete(id); } };
   }
   function gone(el: HTMLElement) {
     const d = motion.d(D.micro);

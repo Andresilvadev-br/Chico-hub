@@ -257,7 +257,9 @@ export function follow(host: HTMLElement, o: { max?: number } = {}) {
   let box: DOMRect | null = null;
   const sx = sheen && gsap.quickTo(sheen, "x", { duration: 0.35, ease: "power3" });
   const sy = sheen && gsap.quickTo(sheen, "y", { duration: 0.35, ease: "power3" });
-  const spring = { spring: "gentle", priority: "decorative" } as const;
+  // Prioridade comum de propósito: a decorativa é pausada em bateria e, sem terminar, manteria o laço acordado.
+  const spring = { spring: "gentle" } as const;
+  let run: { stop(): void } | null = null;
   const move = (e: PointerEvent) => {
     if (motion.off || !motion.at("balanced") || e.pointerType === "touch") return;
     box ??= host.getBoundingClientRect();
@@ -266,15 +268,15 @@ export function follow(host: HTMLElement, o: { max?: number } = {}) {
     sy?.(ny * box.height);
     if (!float) return;
     const m = (o.max ?? 5) * motion.amount;
-    void animate(float, { rotateY: (nx - 0.5) * m * 2, rotateX: (0.5 - ny) * m * 1.4, x: (nx - 0.5) * m * 1.6, y: (ny - 0.5) * m * 1.2 - 4 }, spring as never);
+    run = animate(float, { rotateY: (nx - 0.5) * m * 2, rotateX: (0.5 - ny) * m * 1.4, x: (nx - 0.5) * m * 1.6, y: (ny - 0.5) * m * 1.2 - 4 }, spring as never);
   };
   const leave = () => {
     box = null;
-    if (float) void animate(float, { rotateX: 0, rotateY: 0, x: 0, y: 0 }, spring as never);
+    if (float && run) run = animate(float, { rotateX: 0, rotateY: 0, x: 0, y: 0 }, spring as never);
   };
   host.addEventListener("pointermove", move, { passive: true });
   host.addEventListener("pointerleave", leave);
-  return { destroy() { host.removeEventListener("pointermove", move); host.removeEventListener("pointerleave", leave); gsap.killTweensOf(sheen); } };
+  return { destroy() { host.removeEventListener("pointermove", move); host.removeEventListener("pointerleave", leave); run?.stop(); gsap.killTweensOf(sheen); } };
 }
 
 /** Abre empurrando o que vem abaixo; usar como `in:unfold`. */
