@@ -1,0 +1,12 @@
+{
+  "compilerOptions": {
+    "target": "ES2022", "module": "ESNext", "moduleResolution": "bundler", "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["vite/client", "svelte", "node"], "strict": true, "noUnusedLocals": true, "skipLibCheck": true,
+    "allowImportingTsExtensions": true, "noEmit": true, "verbatimModuleSyntax": true,
+    "paths": {
+      "@ultra-motion-x/web": ["../../vendor/ultra-motion-x/web/index.d.ts"],
+      "@ultra-motion-x/svelte": ["../../vendor/ultra-motion-x/svelte/index.d.ts"]
+    }
+  },
+  "include": ["src", "vite.config.ts"]
+}

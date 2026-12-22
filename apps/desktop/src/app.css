@@ -1,0 +1,68 @@
+:root {
+  --bg: #08090b;
+  --tile: #17191e;
+  --tile-lit: #3a414d;
+  --raised: #20242b;
+  --line: #2b3038;
+  --text: #f3f5f8;
+  --dim: #9aa2ae;
+  --accent: #2f6bff;
+  --accent-text: #7ba3ff;
+  --on-accent: #fff;
+  --warn: #ffb14a;
+  --bad: #ff6b5e;
+  --good: #4fd08f;
+  --track: #353b45;
+  --shadow: 0 18px 50px rgb(0 0 0 / 0.55);
+  --r: 14px;
+  --gap: clamp(12px, 1.25vw, 24px);
+  color-scheme: dark;
+  font: 400 15px/1.45 "Archivo Variable", "Segoe UI", system-ui, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+:root[data-theme="light"] {
+  --bg: #e6e9ee;
+  --tile: #f7f8fa;
+  --tile-lit: #ffffff;
+  --raised: #ffffff;
+  --line: #d3d8e0;
+  --text: #14171c;
+  --dim: #565f6c;
+  --accent-text: #1f55d8;
+  --warn: #a35c00;
+  --bad: #c2321f;
+  --good: #137a47;
+  --track: #c5ccd6;
+  --shadow: 0 18px 50px rgb(30 40 60 / 0.22);
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body, #app { height: 100%; margin: 0; }
+body { overflow: hidden; user-select: none; -webkit-user-select: none; }
+h1, h2, h3, p, ul { margin: 0; padding: 0; }
+ul { list-style: none; }
+h1, h2, h3 { font-stretch: 112%; font-weight: 680; letter-spacing: -0.012em; text-wrap: balance; }
+button, input, select { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; }
+button:disabled { cursor: default; }
+:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.num { font-variant-numeric: tabular-nums; }
+.dim { color: var(--dim); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 38px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--line);
+  background: var(--raised); font-weight: 560; white-space: nowrap; transition: background 0.15s, border-color 0.15s;
+}
+.btn:hover:not(:disabled) { border-color: color-mix(in srgb, var(--text) 35%, var(--line)); }
+.btn.primary { background: var(--accent); border-color: transparent; color: var(--on-accent); }
+.btn.primary:hover { background: color-mix(in srgb, var(--accent) 86%, white); }
+.btn.quiet { background: none; border-color: transparent; }
+.btn.icon { width: 38px; padding: 0; }
+.btn:disabled { opacity: 0.45; }
+.btn[aria-pressed="true"] { background: var(--accent); border-color: transparent; color: var(--on-accent); }
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: var(--track); border-radius: 9px; border: 3px solid var(--bg); }

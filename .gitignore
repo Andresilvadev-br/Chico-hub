@@ -1,0 +1,9 @@
+target/
+node_modules/
+dist/
+*.log
+.DS_Store
+/apps/desktop/src-tauri/gen/
+*.private.key
+/artifacts/
+!vendor/ultra-motion-x/**

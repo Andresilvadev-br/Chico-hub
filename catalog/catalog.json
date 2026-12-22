@@ -1,0 +1,872 @@
+{
+ "schema": 1,
+ "version": 2026122201,
+ "vendors": [
+  {
+   "id": "logitech",
+   "name": "Logitech",
+   "vids": [
+    "046D"
+   ],
+   "shared_vids": [],
+   "site": "https://www.logitech.com",
+   "software": [
+    "logitech-ghub",
+    "logitech-optionsplus",
+    "logitech-omm"
+   ]
+  },
+  {
+   "id": "razer",
+   "name": "Razer",
+   "vids": [
+    "1532"
+   ],
+   "shared_vids": [],
+   "software": [
+    "razer-synapse4"
+   ]
+  },
+  {
+   "id": "corsair",
+   "name": "Corsair",
+   "vids": [
+    "1B1C"
+   ],
+   "shared_vids": [],
+   "software": [
+    "corsair-icue5"
+   ]
+  },
+  {
+   "id": "steelseries",
+   "name": "SteelSeries",
+   "vids": [
+    "1038"
+   ],
+   "shared_vids": [],
+   "site": "https://steelseries.com/gg",
+   "software": [
+    "steelseries-gg"
+   ]
+  },
+  {
+   "id": "hyperx",
+   "name": "HyperX",
+   "vids": [],
+   "shared_vids": [
+    "0951",
+    "03F0"
+   ],
+   "site": "https://hyperx.com",
+   "software": [
+    "hyperx-ngenuity"
+   ]
+  },
+  {
+   "id": "delux",
+   "name": "Delux",
+   "vids": [],
+   "shared_vids": [
+    "1D57",
+    "25A7",
+    "248A",
+    "3554"
+   ],
+   "site": "https://www.deluxworld.com",
+   "software": [
+    "delux-driver"
+   ]
+  },
+  {
+   "id": "attackshark",
+   "name": "Attack Shark",
+   "vids": [],
+   "shared_vids": [
+    "1D57",
+    "3554",
+    "373E"
+   ],
+   "site": "https://attackshark.com",
+   "software": [
+    "attackshark-driver"
+   ]
+  },
+  {
+   "id": "ajazz",
+   "name": "Ajazz",
+   "vids": [],
+   "shared_vids": [
+    "0C45",
+    "3151",
+    "248A"
+   ],
+   "software": []
+  },
+  {
+   "id": "vxe",
+   "name": "VXE",
+   "vids": [
+    "373B"
+   ],
+   "shared_vids": [
+    "3554"
+   ],
+   "site": "https://www.atk.store",
+   "software": [
+    "atk-hub"
+   ]
+  },
+  {
+   "id": "vgn",
+   "name": "VGN",
+   "vids": [],
+   "shared_vids": [
+    "3554",
+    "3151"
+   ],
+   "software": []
+  },
+  {
+   "id": "atk",
+   "name": "ATK",
+   "vids": [],
+   "shared_vids": [
+    "373B",
+    "3554"
+   ],
+   "site": "https://www.atk.store",
+   "software": [
+    "atk-hub"
+   ]
+  },
+  {
+   "id": "darmoshark",
+   "name": "Darmoshark",
+   "vids": [],
+   "shared_vids": [
+    "248A",
+    "342D"
+   ],
+   "software": []
+  },
+  {
+   "id": "lamzu",
+   "name": "Lamzu",
+   "vids": [
+    "373E"
+   ],
+   "shared_vids": [],
+   "software": []
+  },
+  {
+   "id": "pulsar",
+   "name": "Pulsar",
+   "vids": [
+    "3710"
+   ],
+   "shared_vids": [
+    "3554"
+   ],
+   "software": []
+  },
+  {
+   "id": "zowie",
+   "name": "Zowie",
+   "vids": [
+    "1AF3"
+   ],
+   "shared_vids": [
+    "04A5"
+   ],
+   "software": []
+  },
+  {
+   "id": "glorious",
+   "name": "Glorious",
+   "vids": [],
+   "shared_vids": [
+    "320F",
+    "258A"
+   ],
+   "site": "https://www.gloriousgaming.com",
+   "software": [
+    "glorious-core"
+   ]
+  },
+  {
+   "id": "finalmouse",
+   "name": "Finalmouse",
+   "vids": [
+    "361D"
+   ],
+   "shared_vids": [],
+   "software": []
+  },
+  {
+   "id": "endgamegear",
+   "name": "Endgame Gear",
+   "vids": [
+    "3367"
+   ],
+   "shared_vids": [],
+   "software": []
+  },
+  {
+   "id": "redragon",
+   "name": "Redragon",
+   "vids": [],
+   "shared_vids": [
+    "04D9",
+    "258A",
+    "0C45",
+    "25A7",
+    "3554"
+   ],
+   "site": "https://redragonshop.com",
+   "software": [
+    "redragon-software"
+   ]
+  },
+  {
+   "id": "mancer",
+   "name": "Mancer",
+   "vids": [],
+   "shared_vids": [],
+   "software": []
+  },
+  {
+   "id": "fortrek",
+   "name": "Fortrek",
+   "vids": [],
+   "shared_vids": [],
+   "software": []
+  },
+  {
+   "id": "havit",
+   "name": "Havit",
+   "vids": [],
+   "shared_vids": [],
+   "software": []
+  },
+  {
+   "id": "machenike",
+   "name": "Machenike",
+   "vids": [],
+   "shared_vids": [],
+   "software": []
+  },
+  {
+   "id": "aula",
+   "name": "Aula",
+   "vids": [],
+   "shared_vids": [
+    "258A",
+    "0C45"
+   ],
+   "software": []
+  },
+  {
+   "id": "akko",
+   "name": "Akko",
+   "vids": [],
+   "shared_vids": [
+    "3151"
+   ],
+   "software": []
+  },
+  {
+   "id": "wooting",
+   "name": "Wooting",
+   "vids": [
+    "31E3"
+   ],
+   "shared_vids": [
+    "03EB"
+   ],
+   "site": "https://wooting.io",
+   "software": [
+    "wooting-wootility"
+   ]
+  },
+  {
+   "id": "keychron",
+   "name": "Keychron",
+   "vids": [
+    "3434"
+   ],
+   "shared_vids": [],
+   "site": "https://www.keychron.com",
+   "software": [
+    "keychron-launcher"
+   ]
+  },
+  {
+   "id": "drunkdeer",
+   "name": "DrunkDeer",
+   "vids": [
+    "352D"
+   ],
+   "shared_vids": [],
+   "software": []
+  },
+  {
+   "id": "madlions",
+   "name": "Madlions",
+   "vids": [],
+   "shared_vids": [],
+   "software": []
+  },
+  {
+   "id": "royalkludge",
+   "name": "Royal Kludge",
+   "vids": [],
+   "shared_vids": [
+    "258A",
+    "342D"
+   ],
+   "software": []
+  },
+  {
+   "id": "epomaker",
+   "name": "Epomaker",
+   "vids": [],
+   "shared_vids": [
+    "3151",
+    "36B0",
+    "0C45"
+   ],
+   "site": "https://epomaker.com",
+   "software": [
+    "epomaker-hub"
+   ]
+  },
+  {
+   "id": "fifine",
+   "name": "Fifine",
+   "vids": [
+    "3142"
+   ],
+   "shared_vids": [],
+   "site": "https://fifinemicrophone.com",
+   "software": []
+  },
+  {
+   "id": "jbl",
+   "name": "JBL",
+   "vids": [
+    "0ECB"
+   ],
+   "shared_vids": [],
+   "software": []
+  },
+  {
+   "id": "edifier",
+   "name": "Edifier",
+   "vids": [
+    "2D99"
+   ],
+   "shared_vids": [],
+   "software": []
+  },
+  {
+   "id": "astro",
+   "name": "Astro",
+   "vids": [
+    "9886"
+   ],
+   "shared_vids": [],
+   "software": []
+  },
+  {
+   "id": "sony",
+   "name": "Sony",
+   "vids": [
+    "054C"
+   ],
+   "shared_vids": [],
+   "software": []
+  },
+  {
+   "id": "microsoft",
+   "name": "Microsoft",
+   "vids": [
+    "045E"
+   ],
+   "shared_vids": [],
+   "software": []
+  },
+  {
+   "id": "8bitdo",
+   "name": "8BitDo",
+   "vids": [
+    "2DC8"
+   ],
+   "shared_vids": [],
+   "site": "https://www.8bitdo.com",
+   "software": [
+    "8bitdo-ultimate2"
+   ]
+  },
+  {
+   "id": "gamesir",
+   "name": "GameSir",
+   "vids": [
+    "3537"
+   ],
+   "shared_vids": [],
+   "software": []
+  },
+  {
+   "id": "asus",
+   "name": "ASUS",
+   "vids": [
+    "0B05"
+   ],
+   "shared_vids": [],
+   "site": "https://www.asus.com",
+   "software": [
+    "asus-armoury"
+   ]
+  },
+  {
+   "id": "msi",
+   "name": "MSI",
+   "vids": [
+    "0DB0",
+    "1462"
+   ],
+   "shared_vids": [],
+   "software": [
+    "msi-center"
+   ]
+  },
+  {
+   "id": "coolermaster",
+   "name": "Cooler Master",
+   "vids": [
+    "2516"
+   ],
+   "shared_vids": [],
+   "software": []
+  },
+  {
+   "id": "roccat",
+   "name": "ROCCAT",
+   "vids": [
+    "1E7D"
+   ],
+   "shared_vids": [],
+   "software": []
+  },
+  {
+   "id": "elgato",
+   "name": "Elgato",
+   "vids": [
+    "0FD9"
+   ],
+   "shared_vids": [],
+   "software": []
+  },
+  {
+   "id": "openrgb",
+   "name": "OpenRGB",
+   "vids": [],
+   "shared_vids": [],
+   "site": "https://openrgb.org/",
+   "software": [
+    "openrgb"
+   ]
+  },
+  {
+   "id": "equalizerapo",
+   "name": "Equalizer APO",
+   "vids": [],
+   "shared_vids": [],
+   "software": [
+    "equalizer-apo"
+   ]
+  }
+ ],
+ "software": [
+  {
+   "id": "logitech-ghub",
+   "name": "Logitech G HUB",
+   "vendor": "logitech",
+   "kind": "app",
+   "page": "https://support.logi.com/hc/en-us/articles/360025298133",
+   "detect": [
+    "Logitech G HUB"
+   ],
+   "conflicts": [
+    "lghub.exe",
+    "lghub_agent.exe"
+   ],
+   "evidence": "microsoft/winget-pkgs, manifesto Logitech.GHUB 2026.8.1032159",
+   "executable": "%ProgramFiles%\\LGHUB\\lghub.exe",
+   "download": {
+    "url": "https://download01.logi.com/web/ftp/pub/techsupport/gaming/lghub_installer.exe",
+    "file": "lghub_installer.exe",
+    "version": "2026.8.1032159",
+    "signers": [
+     "Logitech"
+    ],
+    "format": "exe",
+    "min_build": 17763,
+    "arch": [
+     "x64"
+    ]
+   }
+  },
+  {
+   "id": "logitech-optionsplus",
+   "name": "Logi Options+",
+   "vendor": "logitech",
+   "kind": "app",
+   "page": "https://www.logitech.com/software/logi-options-plus",
+   "detect": [
+    "Logi Options+"
+   ],
+   "conflicts": [
+    "logioptionsplus_agent.exe"
+   ],
+   "evidence": "microsoft/winget-pkgs, manifesto Logitech.OptionsPlus 3.10.1050079",
+   "executable": "%ProgramFiles%\\LogiOptionsPlus\\logioptionsplus.exe",
+   "download": {
+    "url": "https://download01.logi.com/web/ftp/pub/techsupport/optionsplus/logioptionsplus_installer.exe",
+    "file": "logioptionsplus_installer.exe",
+    "version": "3.10.1050079",
+    "signers": [
+     "Logitech"
+    ],
+    "format": "exe",
+    "min_build": 17763,
+    "arch": [
+     "x64"
+    ]
+   }
+  },
+  {
+   "id": "logitech-omm",
+   "name": "Onboard Memory Manager",
+   "vendor": "logitech",
+   "kind": "app",
+   "page": "https://support.logi.com/hc/en-us/articles/360059641133-Onboard-Memory-Manager",
+   "detect": [],
+   "conflicts": [],
+   "evidence": "microsoft/winget-pkgs, manifesto Logitech.OnboardMemoryManager 2.6.1749",
+   "download": {
+    "url": "https://download01.logi.com/web/ftp/pub/techsupport/gaming/OnboardMemoryManager_2.6.1749.exe",
+    "file": "OnboardMemoryManager_2.6.1749.exe",
+    "version": "2.6.1749",
+    "signers": [
+     "Logitech"
+    ],
+    "format": "exe",
+    "min_build": 17763,
+    "arch": [
+     "x64"
+    ],
+    "sha256": "aec76587f1d07c51667c140c730a38f82675fbe2d898e79413372146b9632358"
+   }
+  },
+  {
+   "id": "razer-synapse4",
+   "name": "Razer Synapse 4",
+   "vendor": "razer",
+   "kind": "app",
+   "page": "https://www.razer.com/synapse-4",
+   "detect": [
+    "Razer Synapse"
+   ],
+   "conflicts": [
+    "RazerAppEngine.exe",
+    "Razer Synapse Service.exe",
+    "Razer Synapse 3.exe"
+   ],
+   "evidence": "microsoft/winget-pkgs, manifesto RazerInc.RazerInstaller.Synapse4 2.6.0.890",
+   "download": {
+    "url": "https://dl.razerzone.com/drivers/Synapse4/RazerSynapseInstaller.exe",
+    "file": "RazerSynapseInstaller.exe",
+    "version": "2.6.0.890",
+    "signers": [
+     "Razer"
+    ],
+    "format": "exe",
+    "min_build": 17763,
+    "arch": [
+     "x64"
+    ]
+   }
+  },
+  {
+   "id": "steelseries-gg",
+   "name": "SteelSeries GG",
+   "vendor": "steelseries",
+   "kind": "app",
+   "page": "https://steelseries.com/gg",
+   "detect": [
+    "SteelSeries GG"
+   ],
+   "conflicts": [
+    "SteelSeriesGG.exe",
+    "SteelSeriesEngine.exe"
+   ],
+   "evidence": "microsoft/winget-pkgs, manifesto SteelSeries.GG 125.0.0",
+   "executable": "%ProgramFiles%\\SteelSeries\\GG\\SteelSeriesGG.exe",
+   "download": {
+    "url": "https://engine.steelseriescdn.com/SteelSeriesGG125.0.0Setup.exe",
+    "file": "SteelSeriesGG125.0.0Setup.exe",
+    "version": "125.0.0",
+    "signers": [
+     "SteelSeries"
+    ],
+    "format": "exe",
+    "min_build": 17763,
+    "arch": [
+     "x64"
+    ],
+    "sha256": "dab8c301c3b774aaf5652bff0f7f26c4f9d0a98171c45f6d8e0accb43f1b134c"
+   }
+  },
+  {
+   "id": "corsair-icue5",
+   "name": "Corsair iCUE 5",
+   "vendor": "corsair",
+   "kind": "app",
+   "page": "https://www.corsair.com/icue",
+   "detect": [
+    "Corsair iCUE5",
+    "Corsair iCUE 5"
+   ],
+   "conflicts": [
+    "iCUE.exe"
+   ],
+   "evidence": "microsoft/winget-pkgs, manifesto Corsair.iCUE.5 5.54.46",
+   "executable": "%ProgramFiles%\\Corsair\\Corsair iCUE5 Software\\iCUE.exe",
+   "download": {
+    "url": "https://www3.corsair.com/software/CUE_V5/public/modules/windows/installer/Install%20iCUE.exe",
+    "file": "Install iCUE.exe",
+    "version": "5.54.46",
+    "signers": [
+     "Corsair"
+    ],
+    "format": "exe",
+    "min_build": 17763,
+    "arch": [
+     "x64"
+    ]
+   }
+  },
+  {
+   "id": "hyperx-ngenuity",
+   "name": "HyperX NGENUITY",
+   "vendor": "hyperx",
+   "kind": "app",
+   "page": "https://hyperx.com/pages/ngenuity",
+   "detect": [
+    "HyperX NGENUITY",
+    "NGENUITY"
+   ],
+   "conflicts": [
+    "NGenuity2.exe",
+    "NGenuity2Helper.exe",
+    "NGENUITY.exe"
+   ],
+   "evidence": "Página oficial da HyperX (oferece NGENUITY e NGENUITY Legacy)"
+  },
+  {
+   "id": "delux-driver",
+   "name": "Delux — central de drivers",
+   "vendor": "delux",
+   "kind": "app",
+   "page": "https://www.deluxworld.com/en/service/download/",
+   "detect": [
+    "Delux",
+    "M800"
+   ],
+   "conflicts": [],
+   "evidence": "Endereço impresso no manual oficial do M800DB"
+  },
+  {
+   "id": "attackshark-driver",
+   "name": "Attack Shark — central de drivers",
+   "vendor": "attackshark",
+   "kind": "app",
+   "page": "https://attackshark.com/pages/driver-download",
+   "detect": [
+    "ATTACK SHARK",
+    "Attack Shark"
+   ],
+   "conflicts": [],
+   "evidence": "Página oficial da Attack Shark",
+   "notice": "A fabricante publicou um aviso de segurança sobre arquivos infectados no pacote do G3PRO. Confira https://attackshark.com/pages/security-update e só execute instaladores cuja descrição seja \"ATTACK SHARK Software Setup\"."
+  },
+  {
+   "id": "atk-hub",
+   "name": "ATK HUB (navegador)",
+   "vendor": "atk",
+   "kind": "web",
+   "page": "https://hub.atk.store",
+   "detect": [],
+   "conflicts": [],
+   "evidence": "Interface web oficial citada em dkbednarczyk/madr e Sapd/HeadsetControl"
+  },
+  {
+   "id": "glorious-core",
+   "name": "Glorious CORE",
+   "vendor": "glorious",
+   "kind": "app",
+   "page": "https://www.gloriousgaming.com/pages/software",
+   "detect": [
+    "Glorious CORE",
+    "Glorious Core"
+   ],
+   "conflicts": [
+    "Glorious Core.exe"
+   ],
+   "evidence": "Página oficial da Glorious"
+  },
+  {
+   "id": "redragon-software",
+   "name": "Redragon — downloads por modelo",
+   "vendor": "redragon",
+   "kind": "app",
+   "page": "https://redragonshop.com/blogs/product-download",
+   "detect": [
+    "Redragon"
+   ],
+   "conflicts": [],
+   "evidence": "Loja oficial Redragon; cada modelo tem o próprio instalador"
+  },
+  {
+   "id": "wooting-wootility",
+   "name": "Wootility",
+   "vendor": "wooting",
+   "kind": "app",
+   "page": "https://wooting.io/wootility",
+   "detect": [
+    "Wootility"
+   ],
+   "conflicts": [
+    "Wootility.exe"
+   ],
+   "evidence": "Página oficial da Wooting"
+  },
+  {
+   "id": "keychron-launcher",
+   "name": "Keychron Launcher (navegador)",
+   "vendor": "keychron",
+   "kind": "web",
+   "page": "https://launcher.keychron.com",
+   "detect": [],
+   "conflicts": [],
+   "evidence": "Documentação oficial da Keychron"
+  },
+  {
+   "id": "epomaker-hub",
+   "name": "Epomaker — software",
+   "vendor": "epomaker",
+   "kind": "app",
+   "page": "https://epomaker.com/blogs/software",
+   "detect": [
+    "EPOMAKER",
+    "Epomaker"
+   ],
+   "conflicts": [],
+   "evidence": "Página oficial da Epomaker"
+  },
+  {
+   "id": "8bitdo-ultimate2",
+   "name": "8BitDo Ultimate Software V2",
+   "vendor": "8bitdo",
+   "kind": "app",
+   "page": "https://www.8bitdo.com/",
+   "detect": [],
+   "conflicts": [],
+   "evidence": "microsoft/winget-pkgs, manifesto 8BitDo.UltimateSoftwareV2 1.40",
+   "download": {
+    "url": "https://support.8bitdo.com/bd-uploads/files/ultimate_soft/8BitDo_Ultimate_Software_V2_Windows_V1.40.zip",
+    "file": "8BitDo_Ultimate_Software_V2_Windows_V1.40.zip",
+    "version": "1.40",
+    "signers": [],
+    "format": "zip",
+    "min_build": 17763,
+    "arch": [
+     "x64"
+    ],
+    "sha256": "b1ae79c5925d9cdbe8576f75f70605c8d0ff5e355bf152c2588185363c36f7e1"
+   }
+  },
+  {
+   "id": "asus-armoury",
+   "name": "ASUS Armoury Crate",
+   "vendor": "asus",
+   "kind": "app",
+   "page": "https://www.asus.com/supportonly/armoury%20crate/helpdesk_download/",
+   "detect": [
+    "ARMOURY CRATE",
+    "Armoury Crate"
+   ],
+   "conflicts": [
+    "ArmouryCrate.exe",
+    "LightingService.exe"
+   ],
+   "evidence": "microsoft/winget-pkgs, manifesto Asus.ArmouryCrate 6.5.7.0"
+  },
+  {
+   "id": "msi-center",
+   "name": "MSI Center",
+   "vendor": "msi",
+   "kind": "app",
+   "page": "https://www.msi.com/Landing/MSI-Center",
+   "detect": [
+    "MSI Center"
+   ],
+   "conflicts": [
+    "MSI Center.exe",
+    "LEDKeeper2.exe"
+   ],
+   "evidence": "microsoft/winget-pkgs, manifesto MSI.MSICenter 2.0.72"
+  },
+  {
+   "id": "openrgb",
+   "name": "OpenRGB",
+   "vendor": "openrgb",
+   "kind": "app",
+   "page": "https://openrgb.org/",
+   "detect": [
+    "OpenRGB"
+   ],
+   "conflicts": [],
+   "evidence": "microsoft/winget-pkgs, manifesto OpenRGB.OpenRGB 1.1.0",
+   "executable": "%ProgramFiles%\\OpenRGB\\OpenRGB.exe",
+   "download": {
+    "url": "https://github.com/CalcProgrammer1/OpenRGB/releases/download/release_1.1/OpenRGB_1.1_Windows_64_8e16de2.msi",
+    "file": "OpenRGB_1.1_Windows_64_8e16de2.msi",
+    "version": "1.1.0",
+    "signers": [],
+    "format": "msi",
+    "min_build": 17763,
+    "arch": [
+     "x64"
+    ],
+    "sha256": "a4ce48a5e1532750ad4f5248424d42f7f2c710775cee88db070ccdb63c549caa"
+   }
+  },
+  {
+   "id": "equalizer-apo",
+   "name": "Equalizer APO",
+   "vendor": "equalizerapo",
+   "kind": "app",
+   "page": "https://sourceforge.net/projects/equalizerapo/",
+   "detect": [
+    "Equalizer APO"
+   ],
+   "conflicts": [],
+   "evidence": "Projeto oficial no SourceForge",
+   "executable": "%ProgramFiles%\\EqualizerAPO\\Configurator.exe"
+  }
+ ],
+ "devices": []
+}
