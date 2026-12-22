@@ -4,6 +4,7 @@
   import { t } from "../lib/i18n.svelte.ts";
   import { app } from "../lib/state.svelte.ts";
   import type { Levels, Send, Source } from "../lib/types.ts";
+  import AppIcon from "../ui/AppIcon.svelte";
   import DeviceArt from "../ui/DeviceArt.svelte";
   import Icon from "../ui/Icon.svelte";
   import Menu from "../ui/Menu.svelte";
@@ -153,7 +154,7 @@
             {@const exp = !!open[s.id]}
             <article class="strip" class:exp class:cut={s.muted}>
               <div class="head">
-                <span class="badge" style:--c={s.color}>{#if kind === "input"}<Icon name="microphone" size={18} />{:else}{s.name[0]}{/if}</span>
+                {#if kind === "input"}<span class="badge" style:--c={s.color}><Icon name="microphone" size={18} /></span>{:else}<AppIcon id={s.id} name={s.name} color={s.color} />{/if}
                 <div class="who"><h3>{s.name}</h3><Meter id={s.id} {register} /></div>
                 {@render mute(s.muted, s.name, () => { s.muted = !s.muted; save(); }, kind === "input")}
                 <button class="btn icon quiet chev" aria-expanded={exp} aria-label={t(exp ? "Ocultar envios de {d}" : "Mostrar envios de {d}", { d: s.name })} onclick={() => (open[s.id] = !exp)}><Icon name="chevron" /></button>
@@ -226,11 +227,10 @@
   .strip.exp { background: var(--raised); }
   .head { display: flex; align-items: center; gap: 12px; }
   .who { flex: 1; min-width: 0; display: grid; gap: 9px; }
-  .badge { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 11px; background: color-mix(in srgb, var(--c) 20%, var(--tile)); color: color-mix(in srgb, var(--c) 75%, var(--text)); font-weight: 720; font-size: 18px; }
   .mute { border-color: transparent; background: none; color: var(--dim); }
   .mute:hover { color: var(--text); }
   .mute.cut { color: var(--bad); }
-  .cut .badge, .cut h3, .cut .pic, .mut :global(.slider) { opacity: 0.5; }
+  .cut :global(.badge), .cut h3, .cut .pic, .mut :global(.slider) { opacity: 0.5; }
   .chev { margin: 0 -4px 0 -8px; color: var(--dim); }
   .chev :global(svg) { transition: transform 0.2s; }
   .exp .chev :global(svg) { transform: rotate(180deg); }

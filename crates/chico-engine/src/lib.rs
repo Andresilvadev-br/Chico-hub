@@ -769,6 +769,7 @@ impl Engine {
             }
             "profiles.focused" => json!(self.sys.foreground().map(|f| f.1)),
             "audio.state" => self.audio_view()?,
+            "audio.icon" => self.app_icon(&arg::<String>(a, "id")?)?,
             "audio.set" => {
                 self.audio_set(&arg(a, "state")?)?;
                 Value::Null

@@ -1,5 +1,6 @@
 //! Mixer: traduz o estado desenhado pela interface em operações do Windows.
 use crate::Engine;
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use chico_core::model::Device;
 use chico_core::{Result, now_ms};
 use chico_platform::{AudioSnapshot, Endpoint, RouteSource};
@@ -87,6 +88,13 @@ impl Engine {
             sources.push(json!({"id": a.id, "name": a.name, "kind": "app", "color": color(&a.id), "gain": 100, "muted": a.muted, "sends": v}));
         }
         Ok(json!({"outputs": outputs, "sources": sources}))
+    }
+
+    /// Só de programas que estão no mixer agora: a interface não escolhe o arquivo a ler.
+    pub(crate) fn app_icon(&self, id: &str) -> Result<Value> {
+        let known = self.sys.audio()?.apps.iter().any(|a| a.id == id);
+        let png = known.then(|| self.sys.icon(id)).flatten();
+        Ok(json!(png.map(|p| format!("data:image/png;base64,{}", STANDARD.encode(p)))))
     }
 
     /// Aplica só o que mudou em relação ao que o Windows informa agora.

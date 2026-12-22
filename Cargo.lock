@@ -504,6 +504,7 @@ dependencies = [
 name = "chico-engine"
 version = "0.2.0"
 dependencies = [
+ "base64 0.22.1",
  "chico-core",
  "chico-platform",
  "chico-protocols",
@@ -540,6 +541,7 @@ dependencies = [
  "hex",
  "log",
  "parking_lot",
+ "png",
  "serde",
  "serde_json",
  "sha2 0.10.9",

@@ -53,6 +53,9 @@ impl System for Fake {
     fn audio(&self) -> Result<AudioSnapshot> {
         Ok(self.w.lock().audio.clone())
     }
+    fn icon(&self, exe: &str) -> Option<Vec<u8>> {
+        (exe != "sem.exe").then(|| exe.as_bytes().to_vec())
+    }
     fn set_endpoint(&self, id: &str, v: Option<u32>, m: Option<bool>) -> Result<()> {
         self.w.lock().log.push(format!("endpoint {id} {v:?} {m:?}"));
         Ok(())
@@ -235,6 +238,8 @@ fn mixer_only_touches_what_changed() {
         endpoints: vec![ep("A", false, true), ep("B", false, false), ep("MIC", true, true)],
         apps: vec![AppAudio { id: "game.exe".into(), name: "Game".into(), pids: vec![9], volume: 80, muted: false, output: "A".into() }],
     };
+    assert_eq!(call(&l, "audio.icon", json!({"id": "game.exe"})).unwrap(), "data:image/png;base64,Z2FtZS5leGU=");
+    assert_eq!(call(&l, "audio.icon", json!({"id": "fora-do-mixer.exe"})).unwrap(), Value::Null);
     let mut s = call(&l, "audio.state", json!({})).unwrap();
     call(&l, "audio.set", json!({"state": s})).unwrap();
     assert_eq!(l.sys.w.lock().log, Vec::<String>::new());

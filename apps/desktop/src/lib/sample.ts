@@ -113,6 +113,11 @@ export function sample(): Api {
       return id;
     },
     "profiles.delete": ({ id }: { id: string }) => { snap.profiles = snap.profiles.filter((p) => p.id !== id); push(); },
+    // Sem Windows não há executável para ler: `/amostra/<id>` existe só quando alguém o serve.
+    "audio.icon": async ({ id }: { id: string }) => {
+      const r = await fetch(`/amostra/${id}`);
+      return r.headers.get("content-type")?.startsWith("image/") ? URL.createObjectURL(await r.blob()) : null;
+    },
     "battery.overview": history,
     "drivers.list": () => structuredClone(software),
     "drivers.download": async ({ id }: { id: string }) => {

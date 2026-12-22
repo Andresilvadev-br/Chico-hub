@@ -5,6 +5,7 @@ use parking_lot::Mutex;
 
 mod apps;
 mod audio;
+mod icon;
 mod input;
 mod monitor;
 mod pnp;
@@ -77,6 +78,9 @@ impl System for Windows {
     }
     fn audio(&self) -> Result<AudioSnapshot> {
         audio::snapshot()
+    }
+    fn icon(&self, exe: &str) -> Option<Vec<u8>> {
+        icon::of(exe)
     }
     fn set_endpoint(&self, id: &str, volume: Option<u32>, muted: Option<bool>) -> Result<()> {
         audio::set_endpoint(id, volume, muted)

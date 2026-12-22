@@ -170,6 +170,10 @@ pub trait System: Send + Sync {
     fn audio(&self) -> Result<AudioSnapshot> {
         Ok(AudioSnapshot::default())
     }
+    /// Ícone do programa em PNG, quando o executável traz um.
+    fn icon(&self, _exe: &str) -> Option<Vec<u8>> {
+        None
+    }
     fn set_endpoint(&self, _id: &str, _volume: Option<u32>, _muted: Option<bool>) -> Result<()> {
         no()
     }

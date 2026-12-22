@@ -102,3 +102,9 @@ progress::-webkit-progress-value { background: var(--accent); }
 .spin { width: 22px; height: 22px; border-radius: 50%; border: 3px solid var(--track); border-top-color: var(--accent-text); animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(1turn); } }
 .still *, .still *::before, .still *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+
+/* Origem do som: ícone do programa, inicial ou microfone */
+.badge { flex: none; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 11px; }
+span.badge { color: color-mix(in srgb, var(--c) 75%, var(--text)); font-weight: 720; font-size: 18px; }
+.badge.letter, .badge:has(svg) { background: color-mix(in srgb, var(--c) 20%, var(--tile)); }
+img.badge { object-fit: contain; border-radius: 0; }
