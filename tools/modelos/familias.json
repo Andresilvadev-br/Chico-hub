@@ -2,6 +2,23 @@
   "sobre": "Aparelhos que usam o mesmo corpo. Um modelo 3D serve à família; muda só o que está em 'muda'. 'prova': contorno = fotos de topo do catálogo comparadas ponto a ponto (diferença média em % do comprimento) e conferidas a olho; loja = o próprio fabricante vende as versões na mesma página.",
   "familias": [
     {"corpo": "vxe_r1", "membros": ["VXE Dragonfly R1 S", "R1 N", "R1 SE+", "R1", "R1 Pro", "R1 Pro Max"], "muda": ["sensor", "bateria", "nome na lateral", "cores"], "prova": "loja", "modelo": "vxe_r1.py"},
+  {
+   "corpo": "m900pro",
+   "membros": [
+    "Delux M900 Pro",
+    "M900 Pro 8K",
+    "M900 PRO+",
+    "M900 Ultra"
+   ],
+   "muda": [
+    "sensor",
+    "taxa de resposta",
+    "cores"
+   ],
+   "prova": "loja",
+   "modelo": "m900pro.py",
+   "nota": "a frente do fundo é estimada"
+  },
     {"corpo": "superlight", "membros": ["PRO X SUPERLIGHT", "PRO X SUPERLIGHT 2"], "muda": ["sensor", "porta USB", "peças de baixo"], "prova": "contorno 0,16", "modelo": "superlight2.py e superlight1.py", "nota": "o PRO X3 SUPERSTRIKE tem o mesmo contorno (0,15), mas as teclas e a cor são diferentes: precisa de peças próprias"},
     {"corpo": "fun60", "membros": ["Akko/MonsGeek FUN60 Pro", "FUN60 Max"], "muda": ["placa", "conexão", "teclas"], "prova": "loja + fotos iguais", "modelo": "fun60.py", "nota": "o FUN60 Ultra é de alumínio e não foi conferido"},
     {"corpo": "atk_f1", "membros": ["ATK Blazing Sky F1", "F1 V2", "F1 V3", "Pokémon F1 V3"], "muda": ["sensor", "estampa", "transparência"], "prova": "contorno 0,08 a 0,15", "modelo": null},

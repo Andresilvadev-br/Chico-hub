@@ -116,7 +116,10 @@ class Superficie:
     def __init__(s, campo, centro, escala=(1, .55, 1), alcance=90):
         s.f, s.c, s.e, s.alc = campo, np.array(centro, float), np.array(escala, float), alcance
 
-    def normal(s, P, h=.02):
+    h = .02        # passo da derivada; maior em corpos com emendas entre fórmulas
+
+    def normal(s, P):
+        h = s.h
         g = np.stack([s.f(P + d) - s.f(P - d) for d in np.eye(3) * h], 1)
         return g / np.maximum(np.linalg.norm(g, axis=1, keepdims=True), 1e-12)
 
@@ -239,11 +242,12 @@ def _borda(sup, C, raio, parede, passos, off, para_dentro, desce=0.):
 
 
 def painel(nome, sup, fora, furos=(), raio=.35, parede=1.4, malha=.9, off=0., mat=None,
-           passos=5, relevo=None, fechado=True, desce=0., colecao=None):
+           passos=5, relevo=None, fechado=True, desce=0., colecao=None, linhas=()):
     """Recorta um sólido da superfície. fora/furos: contornos 3D sobre ela.
 
     raio/parede: número ou um valor por ponto do contorno externo.
     relevo(P)->mm: deslocamento extra ao longo da normal (texturas, covas).
+    linhas: vincos 3D sobre a superfície; a malha segue cada um, para a quina não serrilhar.
     """
     V, N, F, base = [], [], [], 0
     edges, uv2d, poly = [], [], []
@@ -281,11 +285,23 @@ def painel(nome, sup, fora, furos=(), raio=.35, parede=1.4, malha=.9, off=0., ma
     G = G[contains_xy(P2, G[:, 0], G[:, 1])]
     bd = np.vstack([i[1] for i in internos])
     G = G[cKDTree(bd).query(G)[0] > malha * .55]
+    vin, ev = [], []
+    for l in linhas:
+        q = sup.plano(np.asarray(l, float))
+        ok = contains_xy(P2, q[:, 0], q[:, 1]) & (cKDTree(bd).query(q)[0] > .12)
+        k0 = sum(map(len, vin))
+        ix = np.cumsum(ok) - 1 + k0
+        ev += [(ix[i], ix[i + 1]) for i in range(len(q) - 1) if ok[i] and ok[i + 1]]
+        vin.append(q[ok])
+    if ev:
+        vin = np.vstack(vin)
+        G = np.vstack([vin, G[cKDTree(vin).query(G)[0] > malha * .5]])
+        ev = [(a + len(bd), b + len(bd)) for a, b in ev]
     bi = np.concatenate([i[0] for i in internos])
     ed, k = [], 0
     for i in internos:
         m = len(i[0]); ed += [(k + a, k + (a + 1) % m) for a in range(m)]; k += m
-    pts = np.vstack([bd, G])
+    pts, ed = np.vstack([bd, G]), ed + ev
     ov, _, of, orig, _, _ = delaunay_2d_cdt([tuple(p) for p in pts], ed, [], 0, 1e-7)
     src = [o[0] if len(o) else -1 for o in orig]
     ov = np.array([[a.x, a.y] for a in ov])

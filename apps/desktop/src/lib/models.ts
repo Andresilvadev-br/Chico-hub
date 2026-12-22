@@ -7,6 +7,7 @@ const LIST: [RegExp, RegExp, Model][] = [
   [/logitech|logi/, /^(g)?prox(superlight|wireless)$/, { id: "superlight1" }],
   [/logitech|logi/, /^(g)?prox(superlight2|2superlight|2)$/, { id: "superlight2" }],
   [/delux/, /m800pro/, { id: "m800pro" }],
+  [/delux/, /^m900(pro(8k|plus)?|ultra)?$/, { id: "m900pro", guess: true }],
   [/vxe/, /^(dragonfly)?r1(s|n|se|pro|promax)?$/, { id: "vxe_r1", guess: true }],
   [/hyperx/, /^alloyorigins60$/, { id: "alloy60", guess: true }],
   [/hyperx/, /^alloyoriginscore$/, { id: "alloycore", guess: true }],
@@ -14,7 +15,7 @@ const LIST: [RegExp, RegExp, Model][] = [
   [/redragon/, /k552/, { id: "k552" }],
   [/redragon/, /k617/, { id: "k617", guess: true }],
 ];
-const MICE = new Set(["superlight1", "superlight2", "m800pro", "vxe_r1"]);
+const MICE = new Set(["superlight1", "superlight2", "m800pro", "m900pro", "vxe_r1"]);
 const BRAND = /^(logitech|hyperx|redragon|akko|monsgeek|delux|vxe|atk|vgn)/;
 
 export function modelOf(d: Pick<Device, "vendor" | "model" | "kind">): Model | null {
