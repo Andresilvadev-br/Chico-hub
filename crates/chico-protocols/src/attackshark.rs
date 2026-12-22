@@ -173,7 +173,7 @@ impl Driver for AttackShark {
         };
         let mut out = vec![
             Control::new("dpi", "sensor", "DPI", help::DPI, ty, json!(parse_dpi(&r)))
-                .note(tr("Até 10000 DPI em passos de 50; acima disso, em passos de 100.")),
+                .note(tr("Até 10000 DPI em passos de 50; daí até 20000, de 100; acima disso, de 200.")),
         ];
         let code = self.read(RATE, 9, p)?[3];
         let v = [(8, 125), (4, 250), (2, 500), (1, 1000)].iter().find(|x| x.0 == code).map(|x| json!(x.1));
@@ -234,7 +234,7 @@ mod tests {
 
     #[test]
     fn sensor_codes_round_trip() {
-        for d in (50..=10_000).step_by(50).chain((10_100..=12_000).step_by(100)).chain((12_100..=22_000).step_by(100)) {
+        for d in (50..=10_000).step_by(50).chain((10_100..=12_000).step_by(100)).chain((12_100..=20_000).step_by(100)).chain((20_200..=22_000).step_by(200)) {
             let (c, h, x) = encode(d).unwrap_or_else(|| panic!("{d}"));
             assert_eq!(decode(c, h, x), Some(d));
         }
@@ -243,6 +243,8 @@ mod tests {
         assert_eq!(encode(1600), Some((0x25, 0, false)));
         assert_eq!(encode(22_000), Some((0x81, 1, true)));
         assert_eq!(encode(12_150), None);
+        // Acima de 20000 o código é o dobro de um degrau de 100: só existem múltiplos de 200.
+        assert_eq!(encode(20_100), None);
     }
 
     #[test]

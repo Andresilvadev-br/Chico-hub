@@ -10,7 +10,8 @@ pub struct Api(Mutex<HidApi>);
 
 impl Api {
     pub fn new() -> Result<Self> {
-        Ok(Api(Mutex::new(HidApi::new_without_enumerate().map_err(err)?)))
+        HidApi::disable_device_discovery();
+        Ok(Api(Mutex::new(HidApi::new().map_err(err)?)))
     }
 
     pub fn list(&self) -> Result<Vec<HidIface>> {
@@ -73,6 +74,13 @@ impl HidIo for Io {
         let mut b = vec![0u8; len];
         b[0] = id;
         let n = self.0.get_feature_report(&mut b).map_err(err)?;
+        b.truncate(n);
+        Ok(b)
+    }
+    fn get_input(&mut self, id: u8, len: usize) -> Result<Vec<u8>> {
+        let mut b = vec![0u8; len];
+        b[0] = id;
+        let n = self.0.get_input_report(&mut b).map_err(err)?;
         b.truncate(n);
         Ok(b)
     }

@@ -25,6 +25,8 @@ pub trait HidIo: Send {
     fn read(&mut self, buf: &mut [u8], timeout_ms: i32) -> Result<usize>;
     fn send_feature(&mut self, data: &[u8]) -> Result<()>;
     fn get_feature(&mut self, id: u8, len: usize) -> Result<Vec<u8>>;
+    /// Consulta síncrona de um relatório de entrada.
+    fn get_input(&mut self, id: u8, len: usize) -> Result<Vec<u8>>;
 }
 
 pub trait HidOpener: Send + Sync {
