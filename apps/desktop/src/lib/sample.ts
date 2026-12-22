@@ -96,7 +96,7 @@ function history(): BatteryView[] {
 
 export function sample(): Api {
   const snap: Snapshot = {
-    devices, activeProfile: "global", settings, version: "0.2.0", scanned: true,
+    devices, activeProfile: "global", settings, version: "0.3.0", scanned: true,
     profiles: [prof("global", "Global", { devices: { mouse: { dpi: 1, polling_rate: 1 }, hs: { sidetone: 1 } }, audio: [] }), prof("cs2", "Counter-Strike 2", { executables: ["cs2.exe"], priority: 5 }), prof("work", "Trabalho")],
   };
   const q = new URLSearchParams(location.search);
@@ -104,6 +104,9 @@ export function sample(): Api {
   if (q.has("abertura")) snap.fresh = true;
   const n = Number(q.get("n"));
   if (n) snap.devices = n <= devices.length ? devices.slice(0, n) : Array.from({ length: n }, (_, i) => ({ ...devices[i % devices.length]!, id: `d${i}` }));
+  // ?aparelho=marca|modelo|tipo|formato|cor abre só esse aparelho, para conferir um modelo específico.
+  const one = q.get("aparelho")?.split("|");
+  if (one) snap.devices = [dev({ id: one[2] === "keyboard" ? "kb" : "mouse", vendor: one[0]!, model: one[1]!, kind: one[2] as Device["kind"], layout: (one[3] || undefined) as Device["layout"], finish: (one[4] || "black") as Device["finish"], groups: one[2] === "mouse" ? ["sensor", "memory"] : [] })];
   if (q.has("nivel")) Object.assign(settings, { quality: q.get("nivel") });
   const subs = new Map<string, Set<(v: never) => void>>();
   const send = <K extends keyof Events>(k: K, v: Events[K]) => subs.get(k)?.forEach((f) => f(v as never));

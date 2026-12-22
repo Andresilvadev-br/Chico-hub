@@ -63,7 +63,7 @@ function inspect() {
   return [...bad];
 }
 
-const browser = await chromium.launch();
+const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 let views = 0;
 const found = new Map();
 // As fotos vêm uma vez só da rede; a versão grande não muda o leiaute e fica de fora.
@@ -102,6 +102,10 @@ async function run([W, H], scale) {
   });
   await step("fabricantes", async () => { await p.click("nav [data-page=drivers]"); await p.click("main .more"); await look("drivers-todos", 200); });
   await step("aparelho", async () => { await p.click("nav [data-page=home]"); await p.waitForTimeout(600); await p.click('article .hit[aria-label*="SUPERLIGHT"]'); await look("aparelho", 1000); });
+  await step("aparelho-3d", async () => {
+    await p.click('main .view:not([inert]) .zoom button:has-text("Girar em 3D")'); await p.waitForSelector("main .m3 .name", { timeout: 30000 }); await look("aparelho-3d", 1200);
+    await p.click('main .m3 button:has-text("Separar")'); await look("aparelho-3d-aberto", 1100); await p.click('main .zoom button:has-text("Ver a foto")');
+  });
   await step("aplicar", async () => { await p.click("main .seg button >> nth=1"); await look("aparelho-alterado", 200); });
   await step("monitor", async () => {
     await p.click("nav [data-page=home]"); await p.waitForTimeout(700); await p.click('article .hit[aria-label*="24G2"]'); await look("monitor", 1000);

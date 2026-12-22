@@ -1,6 +1,7 @@
 <script lang="ts">
   import { t } from "../lib/i18n.svelte.ts";
   import { go } from "../lib/nav.ts";
+  import { finishesOf, modelOf, skinsOf } from "../lib/models.ts";
   import { photosOf } from "../lib/photo.ts";
   import { app, text, title } from "../lib/state.svelte.ts";
   import type { Device, Finish, Group } from "../lib/types.ts";
@@ -14,10 +15,15 @@
 
   let { device, group }: { device: Device; group?: Group } = $props();
   let isPhoto = $state(false);
+  let solid = $state(false);
+  const model = $derived(modelOf(device));
+  /** Cores que o modelo 3D tem. */
+  let only3d = $state<Finish[]>([]);
+  $effect(() => { const m = model; only3d = []; if (m) void skinsOf(m.id).then((s) => { if (m === model) only3d = finishesOf(s); }); });
   const photos = $derived(photosOf(device));
   /** Com foto oficial, as cores são as que o fabricante vende; sem foto, as da ilustração. */
-  const swatches = $derived((photos.length ? photos.map((p) => p.color) : Object.keys(FINISH).filter((k) => k !== "black" && k !== "default")) as Finish[]);
-  const current = $derived(photos.length ? (photos.find((p) => p.color === device.finish)?.color ?? photos.find((p) => p.color === "black")?.color ?? photos[0]!.color) : device.finish);
+  const swatches = $derived((solid && model ? only3d : photos.length ? photos.map((p) => p.color) : model ? only3d : Object.keys(FINISH).filter((k) => k !== "black" && k !== "default")) as Finish[]);
+  const current = $derived(solid && model ? (only3d.includes(device.finish) ? device.finish : only3d.includes("black") ? "black" : only3d[0]) : photos.length ? (photos.find((p) => p.color === device.finish)?.color ?? photos.find((p) => p.color === "black")?.color ?? photos[0]!.color) : only3d.length && !only3d.includes(device.finish) ? only3d[0]! : device.finish);
   function finish(f: Finish) {
     device.finish = f;
     void app.api.patchDevice(device.id, { finish: f });
@@ -48,7 +54,7 @@
       <button class="btn icon" aria-label={t("Voltar")} title={t("Voltar")} onclick={() => go({ name: "home" })}><Icon name="back" /></button>
       <div><p class="dim">{device.vendor}</p><h1>{title(device)}</h1></div>
     </div>
-    <Stage {device} active={seen} onpick={pick} bind:isPhoto />
+    <Stage {device} active={seen} onpick={pick} bind:isPhoto bind:solid />
     <div class="foot">
       <Status {device} />
       {#if swatches.length > 1}
@@ -58,7 +64,7 @@
           {/each}
         </div>
       {/if}
-      <p class="credit dim">{isPhoto ? t("Foto: {v}", { v: device.vendor }) : t("Ilustração do tipo de aparelho, não do modelo exato.")}</p>
+      <p class="credit dim">{solid && model ? t(model.guess ? "Modelo 3D feito pelo CHICO HUB a partir das fotos oficiais. A parte de baixo é aproximada." : "Modelo 3D feito pelo CHICO HUB a partir das fotos oficiais.") : isPhoto ? t("Foto: {v}", { v: device.vendor }) : t("Ilustração do tipo de aparelho, não do modelo exato.")}</p>
     </div>
   </div>
 

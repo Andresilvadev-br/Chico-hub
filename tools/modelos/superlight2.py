@@ -4,12 +4,13 @@ Os contornos foram medidos nas fotos oficiais (cima, lados, baixo); as linhas de
 divisão vistas em duas fotos ao mesmo tempo (cima + lado) dão a curvatura real.
 """
 import numpy as np
+from shapely.ops import unary_union
 from nucleo import *
 
 FONTE = '/usr/share/fonts/opentype/inter/Inter-Medium.otf'
 CORES = {
     'branco': dict(casco='#e9eae9', roda='#eceded', marca='#7d8184', lado='#fbfbfb', base='#17181a'),
-    'preto': dict(casco='#1a1b1d', roda='#d9dadb', marca='#55585b', lado='#5c5f63', base='#121314'),
+    'preto': dict(casco='#1a1b1d', roda='#d9dadb', marca='#b2b5b8', lado='#b2b5b8', base='#121314'),
     'rosa': dict(casco='#d4164f', roda='#eceded', marca='#6a2436', lado='#f3799b', base='#17181a'),
 }
 
@@ -117,14 +118,15 @@ def anel_z(raio, z, n=720, y0=0):
     return np.c_[X, Y, z(Y) if callable(z) else np.full(n, z)]
 
 
-def monta(cor='branco'):
+def monta(cor='branco', um=False):
+    """um=True: primeira geração. Mesma carcaça; mudam entrada USB, luz, marca, pés e gravações."""
     c = CORES[cor]
     P = {}
     M = dict(casco=material('plastico_casco', c['casco'], .42, grao=.10, escala=260),
              preto=material('plastico_interno', '#050506', .6), base=material('plastico_base', c['base'], .55, grao=.5, escala=150),
              roda=material('plastico_roda', c['roda'], .3), borr=material('borracha', '#3a3c3d', .72), marca=material('marca', c['marca'], .3, .35),
-             lado=material('marca_lateral', c['lado'], .14, 1.), led=material('led', '#04d81c', .3, emite=1.1),
-             ptfe=material('ptfe', '#dfe3e8' if cor != 'preto' else '#2a2c2f', .38, sub=.15), grav=material('gravado', '#5d6165', .16, .6),
+             lado=material('marca_lateral', c['lado'], .14, 1.), led=material('led', '#2aa8ff' if um else '#04d81c', .3, emite=1.1),
+             ptfe=material('ptfe', '#dfe3e8' if cor != 'preto' or um else '#2a2c2f', .38, sub=.15), grav=material('gravado', '#5d6165', .16, .6),
              lente=material('lente', '#0b0d12', .04, verniz=1), azul=material('azul', '#1577a5', .4), metal=material('metal', '#b9bdc2', .25, 1.))
 
     # ── teclas principais ──
@@ -164,6 +166,8 @@ def monta(cor='branco'):
            cantos([(57.8, 25.25, .7), (66, 25.75), (76.5, 25.2, 2.7), (76.5, 19.1, 2.7), (68, 19.95), (61.1, 19.45, .7)], .25)]
     furos = [(BOCA, .4, 1.5)] + [(CASCO.de_lado(k, -1), .22, 1.5) for k in lat]
     usb = cantos([(-6.4, 9.75, 2.9), (6.4, 9.75, 2.9), (6.4, 2.6, .5), (-6.4, 2.6, .5)], .25)
+    if um:
+        usb = cantos(USB1, .25)
     O = np.c_[usb[:, 0], np.full(len(usb), 30.), usb[:, 1]]
     usbC = CASCO.raio(O, np.repeat([[0, -1., 0]], len(O), 0), 0, 40)
     furos.append((usbC, .35, 6))
@@ -176,7 +180,7 @@ def monta(cor='branco'):
         P[nome] = painel(nome, CASCO, CASCO.de_lado(reamostra(b, .25), -1), raio=.85, parede=1.8, off=.75, malha=.6, mat=M['casco'], passos=7)
 
     # ── miolo escuro (fecha as frestas) ──
-    fu = ret(0, 6, 10.5, 6.2, 2)
+    fu = ret(0, 6, 10.5, 6.2, 2) if not um else ret(0, 6.2, 30, 9, 2)
     fu = np.c_[fu[:, 0], np.full(len(fu), 30.), fu[:, 1]]
     mf = MIOLO.ergue(MIOLO.plano(anel_z(lambda g: RB(g) - 2, lambda y: ZS(y) + .3)))
     P['miolo'] = painel('miolo', MIOLO, mf, [(MIOLO.de_cima(ret(0, 25, 8.4, 23, 2.5)), .1, 9), (MIOLO.raio(fu, np.repeat([[0, -1., 0]], len(fu), 0), 0, 40), .1, 1)],
@@ -197,21 +201,25 @@ def monta(cor='branco'):
         P[f'roda_raio{i}'] = prisma(f'roda_raio{i}', reamostra(R, .4), -1.2, 1.2, .3, mat=M['roda'], plano='yz')
 
     # ── USB-C na frente ──
-    P['usb_fundo'] = prisma('usb_fundo', ret(0, 6.1, 13.4, 7.6, 2.6), 14, 9.1, .1, [ret(0, 5.7, 9.3, 3.5, 1.7)[::-1]], M['casco'], 'xz')
-    P['usb_metal'] = prisma('usb_metal', ret(0, 5.7, 9, 3.2, 1.58), 16, 8.75, .1, [ret(0, 5.7, 8.3, 2.5, 1.24)[::-1]], M['metal'], 'xz')
-    P['usb_lingua'] = prisma('usb_lingua', ret(0, 5.7, 6.7, .7, .1), 17, 9.4, .1, mat=M['preto'], plano='xz')
-    P['usb_escuro'] = prisma('usb_escuro', ret(0, 5.7, 9.6, 3.8, 1.6), 18, 15.8, .1, mat=M['preto'], plano='xz')
+    if um:
+        micro_usb(P, M)
+    else:
+        P['usb_fundo'] = prisma('usb_fundo', ret(0, 6.1, 13.4, 7.6, 2.6), 14, 9.1, .1, [ret(0, 5.7, 9.3, 3.5, 1.7)[::-1]], M['casco'], 'xz')
+        P['usb_metal'] = prisma('usb_metal', ret(0, 5.7, 9, 3.2, 1.58), 16, 8.75, .1, [ret(0, 5.7, 8.3, 2.5, 1.24)[::-1]], M['metal'], 'xz')
+        P['usb_lingua'] = prisma('usb_lingua', ret(0, 5.7, 6.7, .7, .1), 17, 9.4, .1, mat=M['preto'], plano='xz')
+        P['usb_escuro'] = prisma('usb_escuro', ret(0, 5.7, 9.6, 3.8, 1.6), 18, 15.8, .1, mat=M['preto'], plano='xz')
 
     # ── LED e marcas ──
     P['led'] = painel('led', CASCO, CASCO.de_cima(circ(0, 63.8, .5, 32), 20), raio=.12, parede=.6, off=-.05, malha=.2, mat=M['led'], fechado=False)
     t = np.linspace(np.pi / 2, 3 * np.pi / 2, 60)
-    arco = np.r_[np.c_[.4 + 6.4 * np.cos(t), 91.9 + 6.4 * np.sin(t)], np.c_[.4 + 3.75 * np.cos(t[::-1]), 91.9 + 3.75 * np.sin(t[::-1])]]
-    sete = np.array([(.5, 90.75), (6.15, 90.75), (6.15, 96.5), (3.55, 96.5), (3.55, 93.35), (.5, 93.35)])
+    ym = 94.6 if um else 91.9
+    arco = np.r_[np.c_[.4 + 6.4 * np.cos(t), ym + 6.4 * np.sin(t)], np.c_[.4 + 3.75 * np.cos(t[::-1]), ym + 3.75 * np.sin(t[::-1])]]
+    sete = np.array([(.5, 90.75), (6.15, 90.75), (6.15, 96.5), (3.55, 96.5), (3.55, 93.35), (.5, 93.35)]) + [0, ym - 91.9]
     P['marca'] = junta('marca', [decalque(CASCO, lambda q: CASCO.de_cima(q, 10), k, M['marca']) for k in (arco, sete)])
     lados = [decalque(CASCO, lambda q: CASCO.de_lado(np.c_[50.2 - q[:, 0], 4.35 + q[:, 1]], 1), a, M['lado'], h) for a, h in letras('SUPERLIGHT', 3.15, 27.7)]
     P['marca_lateral'] = junta('marca_lateral', lados)
 
-    base(P, M)
+    base(P, M, um)
     return P
 
 
@@ -256,7 +264,22 @@ def junta(nome, objs):
     return objs[0]
 
 
-def base(P, M):
+# recorte da frente do Superlight 1: miolo alto e abas baixas dos lados
+USB1 = [(-6.6, 10.05, 1.3), (6.6, 10.05, 1.3), (6.7, 6.9, 1.2), (9.3, 5.3, 2), (14.2, 3.7, .8), (13.6, 2.35, .3), (-13.6, 2.35, .3), (-14.2, 3.7, .8), (-9.3, 5.3, 2), (-6.7, 6.9, 1.2)]
+
+
+def micro_usb(P, M):
+    """Fundo do recorte e conector micro-USB (a posição exata do conector não aparece nas fotos: estimada)."""
+    P['usb_abas'] = prisma('usb_abas', reamostra(ret(0, 6, 30, 9.6, .5), .4), 17, 11.2, .1, [reamostra(ret(0, 6.4, 13, 8, .8), .3)[::-1]], M['casco'], 'xz')
+    k = [(-3.75, 7.35, .5), (3.75, 7.35, .5), (3.75, 6.1, .5), (2.8, 4.7, .5), (-2.8, 4.7, .5), (-3.75, 6.1, .5)]
+    q = lambda d: np.array(Polygon(cantos(k, .12)).buffer(d).exterior.coords)[:-1]
+    P['usb_fundo'] = prisma('usb_fundo', ret(0, 6.4, 13.4, 8.4, .5), 19, 14, .1, [q(.12)[::-1]], M['casco'], 'xz')
+    P['usb_metal'] = prisma('usb_metal', q(0), 19, 13.8, .08, [q(-.35)[::-1]], M['metal'], 'xz')
+    P['usb_lingua'] = prisma('usb_lingua', ret(0, 6.45, 4.6, .6, .1), 19, 14.4, .1, mat=M['preto'], plano='xz')
+    P['usb_escuro'] = prisma('usb_escuro', ret(0, 6.2, 9, 4, .6), 20, 18.2, .1, mat=M['preto'], plano='xz')
+
+
+def base(P, M, um=False):
     """Fundo preto: saia côncava, chapa com nichos, pés de PTFE, sensor, chave e tampa."""
     n = 720
     g = np.linspace(0, 360, n, endpoint=False)
@@ -286,6 +309,9 @@ def base(P, M):
     itn = fio([(-19.2, 80), (-19, 88), (-17.6, 96.6), (-14.5, 103.8), (-10.2, 108.7), (-5.2, 111.5), (0, 112.35), (5.2, 111.5), (10.2, 108.7), (14.5, 103.8), (17.6, 96.6), (19, 88), (19.2, 80)])
     capa = lambda x: np.array([(x + 3.2 * np.cos(t), 80 - 3.2 * np.sin(t)) for t in np.linspace(np.pi, 0, 24)])[1:-1]
     U = reamostra(np.vstack([ext, capa(-22.4), itn, capa(22.4)]), .4)
+    if um:                                             # pé traseiro mais largo, que abraça a tampa redonda
+        o_ = Polygon(np.vstack([ext, [(-25.6, 78), (25.6, 78)]])).buffer(0).difference(Polygon(circ(0, 93.4, 18.6, 200))).intersection(unary_union([Polygon([(-40, 86), (40, 86), (40, 130), (-40, 130)])] + [Polygon(circ(x, 85.6, 4.55, 64)) for x in (-20.9, 20.9)]))
+        U = reamostra(np.array(o_.buffer(-2).buffer(2).exterior.coords)[:-1], .4)
     fol = lambda k, d: np.array(Polygon(k).buffer(d).exterior.coords)[:-1]
     chave = ret(17.3, 57.2, 7.6, 9.4, 3.75)
     disco = circ(0, 93.4, 17.3, 160)
@@ -316,8 +342,13 @@ def base(P, M):
     arco = np.r_[np.c_[8.05 * np.cos(t), 93.4 + 8.05 * np.sin(t)], np.c_[4.7 * np.cos(t[::-1]), 93.4 + 4.7 * np.sin(t[::-1])]]
     sete = np.array([(.1, 91.95), (7.25, 91.95), (7.25, 99.2), (3.9, 99.2), (3.9, 95.3), (.1, 95.3)])
     P['marca_tampa'] = junta('marca_tampa', [zc(arco, [], .705, M['grav']), zc(sete, [], .705, M['grav'])])
-    tx = [zc(a * [1, -1] + [-22.4, 57.9], [h * [1, -1] + [-22.4, 57.9] for h in hs], .685, M['grav']) for a, hs in letras('PRO', 4.05, 11)]
-    tx += [zc(a * [1, -1] + [-22.4, 60.1], [h * [1, -1] + [-22.4, 60.1] for h in hs], .685, M['grav']) for a, hs in letras('SUPERLIGHT', 1.3, 11)]
+    if um:                                             # texto deitado, lido de baixo para cima
+        gira = lambda k, x: np.c_[x - k[:, 1], 63.2 - k[:, 0]]
+        tx = [zc(gira(a, -16.7), [gira(h, -16.7) for h in hs], .685, M['grav']) for a, hs in letras('PRO', 4.2, 11.4)]
+        tx += [zc(gira(a, -14), [gira(h, -14) for h in hs], .685, M['grav']) for a, hs in letras('SUPERLIGHT', 1.45, 11.4)]
+    else:
+        tx = [zc(a * [1, -1] + [-22.4, 57.9], [h * [1, -1] + [-22.4, 57.9] for h in hs], .685, M['grav']) for a, hs in letras('PRO', 4.05, 11)]
+        tx += [zc(a * [1, -1] + [-22.4, 60.1], [h * [1, -1] + [-22.4, 60.1] for h in hs], .685, M['grav']) for a, hs in letras('SUPERLIGHT', 1.3, 11)]
     P['marca_base'] = junta('marca_base', tx)
 
 

@@ -7,3 +7,4 @@ dist/
 *.private.key
 /artifacts/
 !vendor/ultra-motion-x/**
+__pycache__/
