@@ -39,7 +39,7 @@ A fluidez **não foi medida em placa de vídeo real**: o ambiente de teste não 
 | Remapear teclas, macros, efeitos gravados e Rapid Trigger | Ainda pendente |
 | Equalizador para qualquer fone e tratamento de microfone | Ainda pendente (exige driver de áudio assinado) |
 | OpenRGB | Ainda pendente |
-| Delux | Ainda pendente: não há protocolo público |
+| Delux M900 Pro | DPI, taxa, sensor, debounce e repouso; pacotes iguais aos do programa oficial, ainda não testados num mouse real |
 
 **Modelos:** 222 no catálogo, 131 com ajustes por protocolo público e 91 apenas reconhecidos.
 

@@ -22,12 +22,19 @@
   let loaded = $state(false);
   let busy = $state(false);
   let undo = $state(false);
+  let done = $state(false);
   let error = $state("");
   let panel: HTMLElement;
 
   const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
   const locked = (c: Control) => c.access !== "read_write" && c.access !== "write";
-  const changed = $derived(controls.filter((c) => !same(draft[c.id], c.value)));
+  /** Sem leitura do aparelho, a edição parte do valor de fábrica. */
+  const start = (c: Control) => c.value ?? c.factory ?? null;
+  const touched = $derived(controls.some((c) => !same(draft[c.id], start(c))));
+  // Na primeira gravação de um aparelho que não deixa ler, tudo o que vai para ele aparece na lista.
+  const changed = $derived(touched ? controls.filter((c) => !same(draft[c.id], c.value)) : []);
+  const blind = $derived(controls.filter((c) => c.factory != null));
+  const fresh = $derived(blind.some((c) => c.value === null));
   const groups = $derived([...new Set(controls.map((c) => c.group))]);
   function show(c: Control, v: unknown): string {
     if (v === null || v === undefined) return "–";
@@ -40,14 +47,17 @@
   }
   function load(c: Control[]) {
     controls = c.filter((x) => DRAWN.includes(x.type) && (!only || x.group === only));
-    draft = Object.fromEntries(controls.map((x) => [x.id, $state.snapshot(x.value)]));
+    draft = Object.fromEntries(controls.map((x) => [x.id, $state.snapshot(start(x))]));
   }
-  async function write(f: () => Promise<Control[]>, back: boolean) {
+  /** O último envio foi para ajustes que o aparelho não devolve. */
+  let unread = $state(false);
+  async function write(f: () => Promise<Control[]>, back: boolean, say = true) {
     busy = true;
     error = "";
     try {
       load(await f());
       undo = back;
+      done = say;
       wave++;
     } catch (e) {
       error = t(text(e));
@@ -58,8 +68,13 @@
       busy = false;
     }
   }
-  const apply = () => write(() => app.api.apply(device.id, Object.fromEntries(changed.map((c) => [c.id, $state.snapshot(draft[c.id])]))), true);
-  const restore = () => write(() => app.api.call<Control[]>("devices.restore", { device: device.id }), false);
+  const apply = () => {
+    unread = changed.some((c) => c.access === "write");
+    // Sem valor anterior conhecido não há para onde voltar.
+    const back = changed.some((c) => c.value !== null);
+    return write(() => app.api.apply(device.id, Object.fromEntries(changed.map((c) => [c.id, $state.snapshot(draft[c.id])]))), back);
+  };
+  const restore = () => write(() => app.api.call<Control[]>("devices.restore", { device: device.id }), false, false);
   async function read() {
     error = "";
     loaded = false;
@@ -98,12 +113,17 @@
     const x = Math.max(c.min, 800);
     return { active: 0, stages: Array.from({ length: Math.max(1, c.min_stages) }, () => ({ x, y: x, color: null })) };
   };
-  $effect(() => { void device.id; void device.connected; if (device.kind === "monitor") void app.screens; void read(); });
+  // Alguns mouses só se identificam depois de mexidos: os ajustes entram quando o grupo surge.
+  const ready = $derived(device.groups.join());
+  $effect(() => { void device.id; void device.connected; void ready; if (device.kind === "monitor") void app.screens; void read(); });
 </script>
 
 <div class="panel" bind:this={panel} class:flat={!!only}>
   <div class="scroll">
     {@render top?.()}
+    {#if loaded && blind.length}
+      <p class="sec dim">{t(fresh ? "Este mouse não conta o que está gravado nele, então os valores abaixo são os de fábrica. A primeira vez que você aplicar grava todos eles no mouse, no lugar dos que estão lá." : "Este mouse não conta o que está gravado nele. Os valores abaixo são os últimos gravados pelo CHICO HUB.")}</p>
+    {/if}
     {#each groups as g (g)}
       <div class="sec" id={`g-${g}`} onpointerenter={() => onsee?.(g)} role="presentation">
         {#if !only}<h2>{t(NAMES[g])}</h2>{/if}
@@ -138,16 +158,16 @@
     {/if}
     {@render extra?.()}
   </div>
-  {#if changed.length || error || undo}
-    <div class="apply" class:good={undo && !changed.length && !error} use:bar>
+  {#if changed.length || error || done}
+    <div class="apply" class:good={done && !changed.length && !error} use:bar>
       <div class="diff">
         {#if error}<span class="err" role="alert">{error}</span>{:else if changed.length}
-          {#each changed as c (c.id)}<span>{t(c.label)} <span class="dim num">{show(c, c.value)}</span> → <strong class="num">{show(c, draft[c.id])}</strong></span>{/each}
-        {:else}{#key wave}<span class="done" use:confirmed><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" /><path d="m7 12.500 3.500 3.500L17 8.500" /></svg>{t("Gravado e conferido no aparelho")}</span>{/key}{/if}
+          {#each changed as c (c.id)}<span>{t(c.label)} {#if c.value !== null}<span class="dim num">{show(c, c.value)}</span> → {/if}<strong class="num">{show(c, draft[c.id])}</strong></span>{/each}
+        {:else}{#key wave}<span class="done" use:confirmed><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" /><path d="m7 12.500 3.500 3.500L17 8.500" /></svg>{t(unread ? "Enviado ao aparelho" : "Gravado e conferido no aparelho")}</span>{/key}{/if}
       </div>
       {#if error && !controls.length}<button class="btn" onclick={read}>{t("Tentar de novo")}</button>
       {:else if undo && !changed.length}<button class="btn quiet" disabled={busy} onclick={restore}><Icon name="undo" size={18} />{t("Voltar ao que estava")}</button>
-      {:else}
+      {:else if error || changed.length}
         <button class="btn quiet" disabled={busy} onclick={() => { error = ""; load(controls); }}>{t("Descartar")}</button>
         <button class="btn primary" disabled={busy || !changed.length} onclick={apply}>{t(busy ? "Aplicando" : "Aplicar")}</button>
       {/if}

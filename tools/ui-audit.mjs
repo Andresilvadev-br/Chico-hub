@@ -120,6 +120,12 @@ async function run([W, H], scale) {
     if (w >= 900) await p.click("header button >> nth=0").catch(() => {});
     for (const n of ["home", "audio", "battery", "compat"]) { await p.click(`nav [data-page=${n}]`); await look(`claro-${n}`); }
   });
+  await p.goto("http://localhost:1420/?aparelho=Delux|M900 Pro|mouse||white");
+  await step("sem-leitura", async () => {
+    await p.click("article .hit"); await look("aparelho-sem-leitura", 1000);
+    await p.click('main [role=radio]:has-text("2 mm")'); await look("aparelho-sem-leitura-alterado", 400);
+    await p.click("main .apply .btn.primary"); await look("aparelho-sem-leitura-enviado", 900);
+  });
   await p.goto("http://localhost:1420/?vazio");
   await step("vazio", async () => { await p.waitForSelector("main > *"); for (const n of ["home", "lighting", "battery", "drivers"]) { await p.click(`nav [data-page=${n}]`); await look(`vazio-${n}`); } });
   await ctx.close();

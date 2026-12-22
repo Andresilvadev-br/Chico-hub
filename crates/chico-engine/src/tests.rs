@@ -390,7 +390,36 @@ fn delux_names_itself_and_reports_charge() {
     // Escolha à mão vence o código recebido.
     call(&l, "devices.patch", json!({"device": d["id"], "patch": {"model": "M900 Pro 8K"}})).unwrap();
     assert_eq!(first(&l)["model"], "M900 Pro 8K");
-    assert_eq!(h.lock().sent, 0);
+    assert!(h.lock().sent.is_empty());
+}
+
+/// O mouse não deixa ler o que tem gravado: a primeira gravação leva tudo, as seguintes só o que mudou.
+#[test]
+fn delux_is_adjusted_and_remembered() {
+    let (o, i, h) = sim::delux(0xFA65);
+    let l = lab(o.clone(), i, "2.4G Wireless Receiver");
+    let id = first(&l)["id"].clone();
+    let read = || call(&l, "devices.controls", json!({"device": id})).unwrap();
+    // Escolher o modelo à mão muda a ficha, mas não libera ajustes: quem libera é o mouse.
+    call(&l, "devices.patch", json!({"device": id, "patch": {"model": "M900 Pro"}})).unwrap();
+    assert_eq!((read(), first(&l)["groups"].clone()), (json!([]), json!([])));
+    o.push(&[3, 0x3D, 0x40, 1, 64]);
+    l.e.listen();
+    let c = read();
+    assert!(first(&l)["groups"].as_array().unwrap().contains(&json!("sensor")));
+    assert!(c.as_array().unwrap().iter().all(|c| c["value"].is_null() && !c["factory"].is_null()), "{c}");
+    let apply = |v: Value| call(&l, "devices.apply", json!({"device": id, "values": v}));
+    assert!(apply(json!({"lod": 2})).is_err() && h.lock().sent.is_empty(), "sozinho, levaria valores inventados junto");
+    let all: Map<String, Value> = c.as_array().unwrap().iter().map(|c| (c["id"].as_str().unwrap().into(), c["factory"].clone())).collect();
+    assert!(apply(json!(all)).unwrap().as_array().unwrap().iter().all(|c| !c["value"].is_null()));
+    assert_eq!(h.lock().sent.len(), 3);
+    assert_eq!(value(&apply(json!({"lod": 2})).unwrap(), "lod"), 2);
+    assert_eq!(h.lock().sent.len(), 4);
+    assert!(call(&l, "devices.restore", json!({"device": id})).is_ok());
+    assert_eq!(value(&read(), "lod"), 1);
+    // Falha no meio: o que chegou fica lembrado, o que não chegou não.
+    assert!(apply(json!({"dpi": all["dpi"], "sensor_mode": "low"})).is_err());
+    assert_eq!(value(&read(), "sensor_mode"), "gaming");
 }
 
 #[test]

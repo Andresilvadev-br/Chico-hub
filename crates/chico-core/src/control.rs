@@ -65,6 +65,9 @@ pub struct Control {
     pub ty: ControlType,
     /// `Null` quando o dispositivo não informa o valor atual.
     pub value: Value,
+    /// Valor de fábrica, ponto de partida quando o atual não pode ser lido.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub factory: Option<Value>,
     #[serde(default)]
     pub note: Option<String>,
 }
@@ -127,11 +130,16 @@ impl Control {
             experimental: false,
             ty,
             value,
+            factory: None,
             note: None,
         }
     }
     pub fn access(mut self, a: Access) -> Self {
         self.access = a;
+        self
+    }
+    pub fn factory(mut self, v: Value) -> Self {
+        self.factory = Some(v);
         self
     }
     pub fn note(mut self, n: &str) -> Self {

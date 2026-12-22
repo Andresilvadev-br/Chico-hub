@@ -1,15 +1,43 @@
-//! Mouses Delux da plataforma 1D57. Só escuta: nenhum byte é enviado ao aparelho.
+//! Mouses Delux da plataforma 1D57.
 //!
-//! Fonte: programa oficial da Delux (DELUX.exe 2025), que a cada poucos segundos recebe do mouse, na
-//! coleção HID de página 0x0A, o relatório `03 <modelo> 40 <estado> <carga>`.
-use crate::{Driver, HidIo, HidOpener, Info, pick};
-use chico_core::control::Control;
+//! Fonte: programa oficial da Delux (DELUX.exe 2025). A cada poucos segundos o mouse manda, na coleção HID
+//! de página 0x0A, o relatório `03 <modelo> 40 <estado> <carga>`. Os ajustes do M900 Pro são três pacotes
+//! (sensor, energia e taxa) conferidos byte a byte com o que as rotinas do programa oficial montam.
+//! Os outros modelos usam pacotes parecidos, mas não iguais: para eles nada é enviado.
+use crate::{Driver, HidIo, HidOpener, Info, help, param_str, pick, rate_choices};
+use chico_core::control::{Access, Choice, Control, ControlType, DpiConfig, DpiStage, Rgb};
 use chico_core::model::{Battery, HidIface};
-use chico_core::{Error, Result};
-use serde_json::Value;
+use chico_core::{Error, Result, tr};
+use serde_json::{Map, Value, json};
+use std::collections::BTreeMap;
+use std::time::{Duration, Instant};
 
 const EVENT: u8 = 3;
+const STAGE: u8 = 0x10;
+const RATE: u8 = 0x20;
 const BATTERY: u8 = 0x40;
+const ACK: u8 = 0x50;
+
+const SENSOR: usize = 0;
+const POWER: usize = 1;
+const POLLING: usize = 2;
+const M900_PRO: &str = "M900 Pro";
+/// O programa oficial dá o mouse por ausente depois deste tempo sem aviso.
+const AWAKE: Duration = Duration::from_secs(6);
+const HZ: [u32; 7] = [125, 250, 500, 1000, 2000, 4000, 8000];
+/// Ordem em que o firmware numera os modos. O 2 existe no programa oficial, mas fica escondido.
+const MODES: [&str; 4] = ["high", "low", "office", "gaming"];
+/// Níveis e cores de fábrica no programa oficial; os dois últimos níveis vêm desligados.
+const STAGES: [(u16, Rgb); 8] = [
+    (400, Rgb(255, 0, 0)),
+    (800, Rgb(0, 255, 0)),
+    (1200, Rgb(0, 0, 255)),
+    (1600, Rgb(255, 0, 255)),
+    (3200, Rgb(255, 255, 0)),
+    (5000, Rgb(255, 255, 255)),
+    (0, Rgb(255, 64, 0)),
+    (0, Rgb(255, 255, 255)),
+];
 
 /// Código com que o mouse se apresenta e nome que a Delux dá a ele.
 const MODELS: [(u8, &str); 24] = [
@@ -43,43 +71,219 @@ pub fn is_event(i: &HidIface) -> bool {
     i.vid == 0x1D57 && i.usage_page == 0x0A
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Link {
+    Cable,
+    /// Receptor de 1000 Hz: repete o pacote até o mouse confirmar.
+    Dongle,
+    /// Receptor de 8000 Hz: o pacote vai dentro de um relatório de saída.
+    Dongle8k,
+}
+
 pub struct Delux {
     events: Box<dyn HidIo>,
-    name: Option<&'static str>,
+    cmd: Option<(Link, Box<dyn HidIo>)>,
+    name: Option<String>,
     last: Option<Battery>,
-    heard: bool,
+    heard: Option<Instant>,
+    ack: Option<u8>,
+    /// Avisos do mouse mais novos que a última gravação.
+    stage: Option<u8>,
+    rate: Option<u8>,
+    known: Map<String, Value>,
+    sent: [Option<Vec<u8>>; 3],
 }
 
 impl Delux {
-    pub fn open(ifaces: &[HidIface], opener: &dyn HidOpener) -> Result<Delux> {
-        Ok(Delux { events: opener.open(pick(ifaces, "Delux", is_event)?)?, name: None, last: None, heard: false })
+    pub fn open(p: &BTreeMap<String, Value>, ifaces: &[HidIface], opener: &dyn HidOpener) -> Result<Delux> {
+        let ev = pick(ifaces, "Delux", is_event)?;
+        let on = |link, page, usage| {
+            let i = ifaces.iter().find(|i| (i.vid, i.pid, i.usage_page, i.usage) == (ev.vid, ev.pid, page, usage))?;
+            Some((link, opener.open(i).map_err(|e| log::warn!("Delux: {e}")).ok()?))
+        };
+        let cmd = match ev.pid {
+            0xFA24 => on(Link::Cable, 0x0B, 0),
+            0xFA60 => on(Link::Dongle, 0x0B, 0),
+            0xFA65 => on(Link::Dongle8k, 0xFF00, 1),
+            _ => None,
+        };
+        Ok(Delux {
+            events: opener.open(ev)?,
+            cmd,
+            name: param_str(p, "told").map(Into::into),
+            last: None,
+            heard: None,
+            ack: None,
+            stage: None,
+            rate: None,
+            known: Map::new(),
+            sent: Default::default(),
+        })
     }
 
     /// Lê tudo o que o mouse já mandou. Só espera enquanto ele ainda não disse nada.
     fn listen(&mut self) -> Result<()> {
-        let mut wait = if self.heard { 1 } else { 400 };
+        let wait = if self.heard.is_some() { 1 } else { 400 };
+        self.drain(wait).map(|_| ())
+    }
+
+    /// Espera até `wait` pelo primeiro aviso e lê os que já estiverem na fila. Diz se algum chegou.
+    fn drain(&mut self, mut wait: i32) -> Result<bool> {
         let mut b = [0u8; 64];
+        let mut any = false;
         loop {
             match self.events.read(&mut b, wait) {
                 Ok(n) if n >= 5 && b[0] == EVENT => {
-                    self.heard = true;
-                    self.name = MODELS.iter().find(|m| m.0 == b[1]).map(|m| m.1).or(self.name);
+                    any = true;
+                    self.heard = Some(Instant::now());
+                    self.name = MODELS.iter().find(|m| m.0 == b[1]).map(|m| m.1.into()).or(self.name.take());
                     let of = |percent, charging| Some(Battery { percent, charging, millivolts: None, from_voltage: false });
                     match (b[2], b[3], b[4]) {
                         (BATTERY, 2, _) => self.last = of(Some(100), false),
                         // Na tomada o mouse não informa a carga; mostrar um número seria inventar.
                         (BATTERY, 3, _) => self.last = of(None, true),
                         (BATTERY, _, p @ 1..=100) => self.last = of(Some(p), false),
+                        (STAGE, n @ 1..=8, _) => self.stage = Some(n - 1),
+                        (RATE, n, _) => self.rate = Some(n),
+                        (ACK, n, _) => self.ack = Some(n),
                         _ => {}
                     }
                     wait = 1;
                 }
                 Ok(_) => wait = 1,
-                Err(Error::Timeout) => return Ok(()),
+                Err(Error::Timeout) => return Ok(any),
                 Err(e) => return Err(e),
             }
         }
     }
+
+    /// Só o próprio mouse, pelo código que ele manda, libera os ajustes.
+    fn adjustable(&self) -> bool {
+        self.cmd.is_some() && self.name.as_deref() == Some(M900_PRO)
+    }
+
+    /// Sem fio, um pacote mandado com o mouse dormindo se perde em silêncio.
+    fn awake(&mut self) -> Result<()> {
+        let recent = self.heard.is_some_and(|t| t.elapsed() < AWAKE);
+        self.drain(1)?;
+        if recent || matches!(self.cmd, Some((Link::Cable, _))) || self.drain(ms(6500) as i32)? {
+            return Ok(());
+        }
+        Err(Error::invalid(tr("O mouse está dormindo ou desligado. Mexa nele e aplique de novo.")))
+    }
+
+    /// Resposta do mouse ao pacote que acabou de sair; zero é aceito.
+    fn answer(&mut self) -> Result<Option<u8>> {
+        let end = Instant::now() + Duration::from_millis(ms(500));
+        while self.ack.is_none() {
+            let left = end.saturating_duration_since(Instant::now()).as_millis() as i32;
+            if left == 0 || !self.drain(left)? && Instant::now() >= end {
+                break;
+            }
+        }
+        Ok(self.ack)
+    }
+
+    fn send(&mut self, packet: &[u8]) -> Result<()> {
+        self.awake()?;
+        let Some(link) = self.cmd.as_ref().map(|c| c.0) else { return Err(Error::Timeout) };
+        let tries = match link {
+            Link::Cable => 1,
+            Link::Dongle => 10,
+            Link::Dongle8k => 3,
+        };
+        for _ in 0..tries {
+            self.ack = None;
+            let io = &mut self.cmd.as_mut().unwrap().1;
+            match link {
+                Link::Dongle8k => io.write(&envelope(packet))?,
+                _ => io.send_feature(packet)?,
+            }
+            match (link, self.answer()?) {
+                (_, Some(0)) | (Link::Cable | Link::Dongle8k, None) => return Ok(()),
+                _ => {}
+            }
+        }
+        Err(Error::invalid(tr("O mouse não confirmou a mudança. Mexa nele e aplique de novo.")))
+    }
+
+    fn get(&self, id: &str) -> Result<&Value> {
+        self.known.get(id).ok_or_else(|| {
+            Error::invalid(tr("Este mouse recebe os ajustes em conjunto. Aplique uma vez todos os valores pela página do mouse."))
+        })
+    }
+    fn flag(&self, id: &str) -> Result<u8> {
+        Ok((self.get(id)? == true) as u8)
+    }
+    fn num(&self, id: &str) -> Result<u32> {
+        Ok(self.get(id)?.as_u64().unwrap_or(0) as u32)
+    }
+    fn hz(&self, id: &str) -> Result<u8> {
+        let v = self.num(id)?;
+        HZ.iter().position(|h| *h == v).map(|i| i as u8 + 1).ok_or_else(|| Error::Invalid(id.into()))
+    }
+
+    fn sensor(&self) -> Result<Vec<u8>> {
+        let c: DpiConfig = serde_json::from_value(self.get("dpi")?.clone())?;
+        let mode = self.get("sensor_mode")?;
+        let mut p = vec![0u8; 0x38];
+        p[..3].copy_from_slice(&[4, 0x38, 1]);
+        p[3] = (self.num("lod")? as u8 - 1) << 4 | self.flag("ripple")?;
+        p[4] = self.flag("angle_snap")? << 4 | self.flag("motion_sync")?;
+        p[5] = ((1u16 << c.stages.len()) - 1) as u8;
+        p[6] = MODES.iter().position(|m| mode == m).ok_or_else(|| Error::Invalid("sensor_mode".into()))? as u8;
+        for (i, (dpi, color)) in STAGES.iter().enumerate() {
+            let s = c.stages.get(i);
+            if let Some(code) = (s.map_or(*dpi, |s| s.x) / 50).checked_sub(1) {
+                (p[8 + i], p[16 + i]) = (code as u8, (code >> 8) as u8);
+            }
+            let Rgb(r, g, b) = s.and_then(|s| s.color).unwrap_or(*color);
+            p[25 + i * 3..28 + i * 3].copy_from_slice(&[r, g, b]);
+        }
+        p[24] = c.active + 1;
+        p[49] = 3;
+        let s = sum(&p[3..50]);
+        p[50..52].copy_from_slice(&s);
+        Ok(p)
+    }
+
+    /// Repouso e tempo de clique dividem o pacote com a iluminação, que este modelo não tem: vai a de fábrica.
+    fn power(&self) -> Result<Vec<u8>> {
+        let sleep = self.num("sleep")? as u8;
+        let mut p = vec![5, 0x0F, 1, 0x70, sleep & 0xF0 | 3, sleep << 4 | 8, 0, 0, 0xFF];
+        p.extend([(self.num("rest")? / 30) as u8, self.num("debounce")? as u8]);
+        let s = sum(&p[3..]);
+        p.extend(s);
+        p.extend([0, 0]);
+        Ok(p)
+    }
+
+    fn polling(&self) -> Result<Vec<u8>> {
+        let (air, cable) = (self.hz("polling_rate")?, self.hz("cable_rate")?);
+        if air > 4 && self.get("sensor_mode")? != "gaming" {
+            return Err(Error::invalid(tr("Acima de 1000 Hz o mouse exige o modo Jogo.")));
+        }
+        let v = air << 4 | cable;
+        Ok(vec![6, 9, 1, v, !v, 0, 0, 0, 0])
+    }
+}
+
+fn ms(v: u64) -> u64 {
+    if cfg!(test) || cfg!(feature = "sim") { v / 100 } else { v }
+}
+
+fn sum(b: &[u8]) -> [u8; 2] {
+    b.iter().map(|b| *b as u16).sum::<u16>().to_be_bytes()
+}
+
+/// Relatório de saída 4 do receptor de 8000 Hz: tamanho, zero, pacote e soma de tudo o que veio antes.
+fn envelope(p: &[u8]) -> Vec<u8> {
+    let mut e = vec![4, p.len() as u8 + 5, 0];
+    e.extend(p);
+    let s = sum(&e);
+    e.extend(s);
+    e.resize(65, 0);
+    e
 }
 
 impl Driver for Delux {
@@ -88,17 +292,91 @@ impl Driver for Delux {
     }
     fn info(&mut self) -> Result<Info> {
         self.listen()?;
-        Ok(Info { name: self.name.map(Into::into), ..Default::default() })
+        Ok(Info { name: self.name.clone(), ..Default::default() })
     }
     fn battery(&mut self) -> Result<Option<Battery>> {
         self.listen()?;
         Ok(self.last)
     }
-    fn controls(&mut self) -> Result<Vec<Control>> {
-        Ok(vec![])
+    fn recall(&mut self, values: &Map<String, Value>) {
+        self.known = values.clone();
+        self.sent = Default::default();
     }
-    fn set(&mut self, id: &str, _: &Value) -> Result<()> {
-        Err(Error::Unsupported(id.into()))
+    /// O mouse não deixa ler o que tem gravado. Só conta, na hora, a troca de nível de DPI e de taxa.
+    fn controls(&mut self) -> Result<Vec<Control>> {
+        self.listen()?;
+        if !self.adjustable() {
+            return Ok(vec![]);
+        }
+        let blind = |id: &str, group: &str, label: &str, help: &str, ty: ControlType, factory: Value| {
+            Control::new(id, group, label, help, ty, Value::Null).access(Access::Write).factory(factory)
+        };
+        let toggle = || ControlType::Toggle;
+        let choice = |o: &[(Value, &str)]| ControlType::Choice { options: o.iter().map(|(v, l)| Choice::new(v.clone(), *l)).collect() };
+        let range = |min, max, step, unit: &str| ControlType::Range { min, max, step, unit: unit.into() };
+        let stages: Vec<DpiStage> = STAGES[..6].iter().map(|(d, c)| DpiStage { x: *d, y: *d, color: Some(*c) }).collect();
+        let ty = ControlType::DpiStages { min: 50, max: 26_000, step: 50, max_stages: 8, min_stages: 1, xy: false, colors: true };
+        let mut dpi = blind("dpi", "sensor", "DPI", help::DPI, ty, json!(DpiConfig { active: 1, stages }));
+        if let (Some(n), Some(Ok(mut c))) = (self.stage, self.known.get("dpi").map(|v| serde_json::from_value::<DpiConfig>(v.clone())))
+            && (n as usize) < c.stages.len()
+        {
+            c.active = n;
+            dpi.value = json!(c);
+        }
+        let modes = [(json!("high"), tr("Alto desempenho")), (json!("low"), tr("Economia")), (json!("gaming"), tr("Jogo"))];
+        let mut rate = [
+            blind("polling_rate", "sensor", tr("Taxa de resposta sem fio"), help::RATE, ControlType::Choice { options: rate_choices(&HZ) }, json!(8000))
+                .note(tr("Acima de 1000 Hz só com o receptor de 8000 Hz e o modo Jogo.")),
+            blind("cable_rate", "sensor", tr("Taxa de resposta no cabo"), help::RATE, ControlType::Choice { options: rate_choices(&HZ[..4]) }, json!(1000))
+                .note(tr("Vale também para o receptor de 1000 Hz.")),
+        ];
+        if let Some(n) = self.rate {
+            let (at, code) = if self.cmd.as_ref().is_some_and(|c| c.0 == Link::Dongle8k) { (0, n >> 4) } else { (1, n & 0x0F) };
+            if let Some(hz) = (code as usize).checked_sub(1).and_then(|i| HZ.get(i)) {
+                rate[at].value = json!(hz);
+            }
+        }
+        let [air, cable] = rate;
+        Ok(vec![
+            dpi,
+            blind("sensor_mode", "sensor", tr("Modo do sensor"), tr("Jogo mantém o sensor no máximo e gasta mais bateria. Economia faz a carga durar mais."), choice(&modes), json!("gaming")),
+            air,
+            cable,
+            blind("lod", "sensor", tr("Distância de levantamento"), help::LOD, choice(&[(json!(1), "1 mm"), (json!(2), "2 mm")]), json!(1)),
+            blind("motion_sync", "sensor", "Motion Sync", help::MOTION_SYNC, toggle(), json!(true)),
+            blind("ripple", "sensor", "Ripple Control", help::RIPPLE, toggle(), json!(true)),
+            blind("angle_snap", "sensor", tr("Correção de ângulo"), help::SNAP, toggle(), json!(false)),
+            blind("debounce", "buttons", tr("Tempo de debounce"), help::DEBOUNCE, range(1, 50, 1, "ms"), json!(3)),
+            blind("rest", "power", tr("Primeiro repouso"), tr("Tempo parado até o primeiro nível de repouso, antes da suspensão."), range(30, 1800, 30, "s"), json!(60)),
+            blind("sleep", "power", tr("Suspensão"), help::SLEEP, range(1, 60, 1, "min"), json!(10)),
+        ])
+    }
+    fn set(&mut self, id: &str, v: &Value) -> Result<()> {
+        if !self.adjustable() {
+            return Err(Error::Unsupported(id.into()));
+        }
+        self.known.insert(id.into(), v.clone());
+        // Combinação que o mouse não aceita é recusada antes do primeiro pacote.
+        if self.known.contains_key("polling_rate") && self.known.contains_key("cable_rate") {
+            self.polling()?;
+        }
+        let (k, p) = match id {
+            "dpi" | "sensor_mode" | "lod" | "motion_sync" | "ripple" | "angle_snap" => (SENSOR, self.sensor()?),
+            "debounce" | "rest" | "sleep" => (POWER, self.power()?),
+            "polling_rate" | "cable_rate" => (POLLING, self.polling()?),
+            _ => return Err(Error::Unsupported(id.into())),
+        };
+        if self.sent[k].as_ref() == Some(&p) {
+            return Ok(());
+        }
+        self.send(&p)?;
+        match k {
+            SENSOR => self.stage = None,
+            POLLING => self.rate = None,
+            _ => {}
+        }
+        self.sent[k] = Some(p);
+        Ok(())
     }
 }
 
@@ -110,7 +388,7 @@ mod tests {
     #[test]
     fn model_and_charge_come_from_the_mouse() {
         let (o, i, h) = sim::delux(0xFA60);
-        let mut d = Delux::open(&i, &o).unwrap();
+        let mut d = Delux::open(&Default::default(), &i, &o).unwrap();
         assert_eq!((d.info().unwrap().name, d.battery().unwrap()), (None, None));
         o.push(&[3, 0x3D, 0x40, 1, 64]);
         assert_eq!(d.info().unwrap().name.as_deref(), Some("M900 Pro"));
@@ -125,7 +403,105 @@ mod tests {
         assert_eq!((b.percent, b.charging), (None, true));
         o.push(&[3, 0x3D, 0x40, 2, 0]);
         assert_eq!(d.battery().unwrap().unwrap().percent, Some(100));
-        assert_eq!(h.lock().sent, 0, "nada é enviado a este mouse");
+        assert!(h.lock().sent.is_empty(), "ouvir não envia nada");
+    }
+
+    fn hex(s: &str) -> Vec<u8> {
+        s.split_whitespace().map(|x| u8::from_str_radix(x, 16).unwrap()).collect()
+    }
+    /// O que as rotinas do programa oficial montam com os valores de fábrica e com outros bem diferentes.
+    const FACTORY: [&str; 3] = [
+        "04 38 01 01 01 3f 03 00 07 0f 17 1f 3f 63 00 00 00 00 00 00 00 00 00 00 02 ff 00 00 00 ff 00 00 00 ff ff 00 ff ff ff 00 ff ff ff ff 40 00 ff ff ff 03 0f 69 00 00 00 00",
+        "05 0f 01 70 03 a8 00 00 ff 02 03 02 1f 00 00",
+        "06 09 01 74 8b 00 00 00 00",
+    ];
+    const OTHER: [&str; 3] = [
+        "04 38 01 10 10 07 01 00 07 0f 00 1f 3f 63 00 00 02 00 01 00 00 00 00 00 03 11 22 33 00 ff 00 00 00 ff ff 00 ff ff ff 00 ff ff ff ff 40 00 ff ff ff 03 0e a1 00 00 00 00",
+        "05 0f 01 70 13 98 00 00 ff 09 0c 02 2f 00 00",
+        "06 09 01 42 bd 00 00 00 00",
+    ];
+    /// Os mesmos pacotes no receptor de 8000 Hz, até a soma final.
+    const FACTORY_8K: [&str; 3] = [
+        "04 3d 00 04 38 01 01 01 3f 03 00 07 0f 17 1f 3f 63 00 00 00 00 00 00 00 00 00 00 02 ff 00 00 00 ff 00 00 00 ff ff 00 ff ff ff 00 ff ff ff ff 40 00 ff ff ff 03 0f 69 00 00 00 00 10 5f",
+        "04 14 00 05 0f 01 70 03 a8 00 00 ff 02 03 02 1f 00 00 02 6d",
+        "04 0e 00 06 09 01 74 8b 00 00 00 00 01 21",
+    ];
+
+    fn factory(d: &mut Delux) -> Map<String, Value> {
+        d.controls().unwrap().into_iter().map(|c| (c.id, c.factory.unwrap())).collect()
+    }
+    fn write(d: &mut Delux, v: &Map<String, Value>) -> Result<()> {
+        d.recall(v);
+        d.controls()?.iter().try_for_each(|c| d.set(&c.id, &v[&c.id]))
+    }
+
+    #[test]
+    fn packets_match_the_official_program() {
+        for pid in [0xFA24, 0xFA60, 0xFA65] {
+            let (o, i, h) = sim::delux(pid);
+            let mut d = Delux::open(&Default::default(), &i, &o).unwrap();
+            o.push(&[3, 0x3D, 0x40, 1, 64]);
+            let mut v = factory(&mut d);
+            for c in d.controls().unwrap() {
+                c.validate(&v[&c.id]).unwrap();
+            }
+            write(&mut d, &v).unwrap();
+            let got = std::mem::take(&mut h.lock().sent);
+            let sensor_rate_power = |g: [&str; 3]| [hex(g[0]), hex(g[2]), hex(g[1])];
+            if pid == 0xFA65 {
+                assert_eq!(got, sensor_rate_power(FACTORY_8K).map(|mut p| { p.resize(65, 0); (true, p) }));
+            } else {
+                assert_eq!(got, sensor_rate_power(FACTORY).map(|p| (false, p)));
+            }
+            v.extend(json!({
+                "dpi": {"active": 2, "stages": [{"x": 26000, "y": 26000, "color": "#112233"}, {"x": 800, "y": 800}, {"x": 12850, "y": 12850}]},
+                "sensor_mode": "low", "polling_rate": 1000, "cable_rate": 250, "lod": 2, "motion_sync": false, "ripple": false,
+                "angle_snap": true, "debounce": 12, "rest": 270, "sleep": 25
+            }).as_object().unwrap().clone());
+            // O gabarito repete a cor de fábrica nos níveis sem cor e na carga dos desligados.
+            write(&mut d, &v).unwrap();
+            let got: Vec<Vec<u8>> = h.lock().sent.drain(..).map(|(e, p)| if e { p[3..3 + p[1] as usize - 5].to_vec() } else { p }).collect();
+            assert_eq!(got, sensor_rate_power(OTHER));
+        }
+    }
+
+    #[test]
+    fn nothing_leaves_without_a_complete_and_accepted_request() {
+        let (o, i, h) = sim::delux(0xFA65);
+        let mut d = Delux::open(&Default::default(), &i, &o).unwrap();
+        // Calado ou de outro modelo: sem ajustes.
+        assert!(d.controls().unwrap().is_empty());
+        o.push(&[3, 0x3F, 0x40, 1, 64]);
+        assert!(d.controls().unwrap().is_empty() && d.set("lod", &json!(1)).is_err());
+        o.push(&[3, 0x3D, 0x40, 1, 64]);
+        let mut v = factory(&mut d);
+        d.recall(&Map::new());
+        assert!(d.set("lod", &json!(1)).is_err(), "o resto do pacote seria inventado");
+        v.insert("sensor_mode".into(), json!("low"));
+        assert!(write(&mut d, &v).is_err(), "8000 Hz fora do modo Jogo");
+        assert!(h.lock().sent.is_empty());
+        // Dormindo: o pacote se perderia.
+        v.insert("polling_rate".into(), json!(1000));
+        d.heard = Instant::now().checked_sub(AWAKE);
+        assert!(write(&mut d, &v).is_err() && h.lock().sent.is_empty());
+        // Recusa informada pelo mouse.
+        h.lock().ack = Some(1);
+        o.push(&[3, 0x3D, 0x40, 1, 64]);
+        d.listen().unwrap();
+        assert!(write(&mut d, &v).is_err());
+    }
+
+    #[test]
+    fn changes_made_on_the_mouse_are_followed() {
+        let (o, i, _) = sim::delux(0xFA65);
+        let mut d = Delux::open(&BTreeMap::from([("told".into(), json!("M900 Pro"))]), &i, &o).unwrap();
+        let v = factory(&mut d);
+        d.recall(&v);
+        o.push(&[3, 0x3D, 0x10, 4, 0]);
+        o.push(&[3, 0x3D, 0x20, 0x44, 0]);
+        let c = d.controls().unwrap();
+        let of = |id: &str| c.iter().find(|c| c.id == id).unwrap().value.clone();
+        assert_eq!((&of("dpi")["active"], of("polling_rate"), of("cable_rate")), (&json!(3), json!(1000), Value::Null));
     }
 
     #[test]

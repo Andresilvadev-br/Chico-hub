@@ -44,5 +44,5 @@ descrevem um protocolo simples com modelos de relatório validados. Nada é reco
 |---|---|
 | Não há hardware físico neste ambiente | Simuladores byte a byte nos testes; matriz física separada e em aberto em `docs/VALIDACAO_FISICA.md` |
 | Processar todo o som do PC exige um driver de áudio assinado | Não é feito. Volume, rotas e espectro usam o Core Audio; equalização só existe nos headsets HyperX com protocolo público |
-| Delux não publica protocolo | Reconhecimento, diagnóstico e software oficial; nenhum controle nativo é declarado |
+| Delux não publica protocolo | M900 Pro: ajustes conferidos byte a byte com o programa oficial. Outros modelos: nome, bateria e software oficial, sem controle nativo |
 | Troca de dispositivo de áudio padrão não tem API pública | Usa `IPolicyConfig` (não documentada, usada por utilitários consolidados) e marca como experimental |

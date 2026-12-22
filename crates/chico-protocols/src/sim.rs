@@ -359,25 +359,31 @@ pub fn attack_shark() -> (SimOpener, Vec<HidIface>, Params, Arc<Mutex<SharkState
 
 #[derive(Default)]
 pub struct DeluxState {
-    pub sent: usize,
+    /// Pacotes recebidos; `true` quando vieram por relatório de saída.
+    pub sent: Vec<(bool, Vec<u8>)>,
+    pub ack: Option<u8>,
+}
+impl DeluxState {
+    fn take(&mut self, out: bool, d: &[u8]) -> Vec<Vec<u8>> {
+        self.sent.push((out, d.to_vec()));
+        vec![vec![3, 0x3D, 0x50, self.ack.unwrap_or(0), 0]]
+    }
 }
 impl Model for DeluxState {
     fn routes(&self, i: &HidIface, _: &[u8]) -> bool {
         i.usage_page == 0x0A
     }
-    fn output(&mut self, _: &[u8]) -> Vec<Vec<u8>> {
-        self.sent += 1;
-        vec![]
+    fn output(&mut self, d: &[u8]) -> Vec<Vec<u8>> {
+        self.take(true, d)
     }
-    fn set_feature(&mut self, _: &[u8]) -> Vec<Vec<u8>> {
-        self.sent += 1;
-        vec![]
+    fn set_feature(&mut self, d: &[u8]) -> Vec<Vec<u8>> {
+        self.take(false, d)
     }
 }
 /// O receptor anuncia o teclado das macros antes do mouse.
 pub fn delux(pid: u16) -> (SimOpener, Vec<HidIface>, Arc<Mutex<DeluxState>>) {
     let (o, h) = SimOpener::new(DeluxState::default());
-    let i = vec![iface(0x1D57, pid, 1, 6, 0), iface(0x1D57, pid, 1, 2, 1), iface(0x1D57, pid, 0x0A, 0, 2), iface(0x1D57, pid, 0xFF00, 1, 2)];
+    let i = vec![iface(0x1D57, pid, 1, 6, 0), iface(0x1D57, pid, 1, 2, 1), iface(0x1D57, pid, 0x0A, 0, 2), iface(0x1D57, pid, 0x0B, 0, 2), iface(0x1D57, pid, 0xFF00, 1, 2)];
     (o, i, h)
 }
 

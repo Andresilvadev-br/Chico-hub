@@ -63,6 +63,8 @@ pub trait Driver: Send {
     fn fit(&mut self, _id: &str, value: &Value) -> Result<Value> {
         Ok(value.clone())
     }
+    /// Conjunto completo que o aparelho deve ter, para quem não deixa ler e recebe vários ajustes num pacote só.
+    fn recall(&mut self, _values: &serde_json::Map<String, Value>) {}
     /// Recebe apenas valores que passaram por `Control::validate`.
     fn set(&mut self, id: &str, value: &Value) -> Result<()>;
     fn zones(&mut self) -> Result<Vec<Zone>> {
@@ -93,7 +95,8 @@ pub const RECEIVER_FAMILY: &str = "hidpp_receiver";
 pub const FAMILIES: &[&str] =
     &["hidpp", RECEIVER_FAMILY, "razer", "compx", "attackshark", "delux", "hyperx_mouse", "hyperx_headset", "via", "declarative"];
 
-/// Só escuta o aparelho. Pode valer antes de o modelo exato ser conhecido, porque nada é enviado.
+/// Escuta o aparelho para saber quem ele é. Pode valer antes de o modelo exato ser conhecido, porque nada é
+/// enviado até o próprio aparelho dizer que é um modelo cujos ajustes são conhecidos.
 pub fn passive(family: &str) -> bool {
     family == "delux"
 }
@@ -123,7 +126,7 @@ pub fn open(p: &Protocol, ifaces: &[HidIface], opener: &dyn HidOpener) -> Result
         "razer" => Box::new(razer::Razer::open(&p.params, ifaces, opener)?),
         "compx" => Box::new(compx::Compx::open(&p.params, ifaces, opener)?),
         "attackshark" => Box::new(attackshark::AttackShark::open(&p.params, ifaces, opener)?),
-        "delux" => Box::new(delux::Delux::open(ifaces, opener)?),
+        "delux" => Box::new(delux::Delux::open(&p.params, ifaces, opener)?),
         "hyperx_mouse" => Box::new(hyperx::Mouse::open(&p.params, ifaces, opener)?),
         "hyperx_headset" => Box::new(hyperx::Headset::open(&p.params, ifaces, opener)?),
         "via" => Box::new(via::Via::open(ifaces, opener)?),
@@ -140,6 +143,10 @@ pub(crate) fn pick<'a>(ifaces: &'a [HidIface], what: &str, f: impl Fn(&HidIface)
 
 pub(crate) fn param_u64(p: &std::collections::BTreeMap<String, Value>, k: &str) -> Option<u64> {
     p.get(k).and_then(Value::as_u64)
+}
+
+pub(crate) fn param_str<'a>(p: &'a std::collections::BTreeMap<String, Value>, k: &str) -> Option<&'a str> {
+    p.get(k).and_then(Value::as_str)
 }
 
 pub(crate) fn rate_choices(rates: &[u32]) -> Vec<chico_core::control::Choice> {

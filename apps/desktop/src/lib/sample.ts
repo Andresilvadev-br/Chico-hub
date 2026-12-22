@@ -49,6 +49,22 @@ const controls: Record<string, Control[]> = {
   ],
 };
 
+// Mouse que não deixa ler o que tem gravado: tudo parte do valor de fábrica.
+const w = (id: string, group: Control["group"], label: string, help: string, rest: object) => ({ id, group, label, help, access: "write", value: null, ...rest }) as Control;
+const m900: Control[] = [
+  w("dpi", "sensor", "DPI", "Sensibilidade gravada no sensor do mouse.", { type: "dpi_stages", min: 50, max: 26000, step: 50, max_stages: 8, min_stages: 1, xy: false, colors: true, factory: { active: 1, stages: [[400, "#ff0000"], [800, "#00ff00"], [1200, "#0000ff"], [1600, "#ff00ff"], [3200, "#ffff00"], [5000, "#ffffff"]].map(([x, color]) => ({ x, y: x, color })) } }),
+  w("sensor_mode", "sensor", "Modo do sensor", "Jogo mantém o sensor no máximo e gasta mais bateria. Economia faz a carga durar mais.", { type: "choice", options: [{ value: "high", label: "Alto desempenho" }, { value: "low", label: "Economia" }, { value: "gaming", label: "Jogo" }], factory: "gaming" }),
+  w("polling_rate", "sensor", "Taxa de resposta sem fio", "Quantas vezes por segundo o mouse envia a posição.", { type: "choice", options: hz([125, 250, 500, 1000, 2000, 4000, 8000]), factory: 8000, note: "Acima de 1000 Hz só com o receptor de 8000 Hz e o modo Jogo." }),
+  w("cable_rate", "sensor", "Taxa de resposta no cabo", "Quantas vezes por segundo o mouse envia a posição.", { type: "choice", options: hz([125, 250, 500, 1000]), factory: 1000, note: "Vale também para o receptor de 1000 Hz." }),
+  w("lod", "sensor", "Distância de levantamento", "Altura em que o sensor para de ler ao levantar o mouse.", { type: "choice", options: [{ value: 1, label: "1 mm" }, { value: 2, label: "2 mm" }], factory: 1 }),
+  w("motion_sync", "sensor", "Motion Sync", "Sincroniza a leitura do sensor com o envio USB.", { type: "toggle", factory: true }),
+  w("ripple", "sensor", "Ripple Control", "Suaviza tremores do sensor em DPI alto.", { type: "toggle", factory: true }),
+  w("angle_snap", "sensor", "Correção de ângulo", "Corrige movimentos quase retos.", { type: "toggle", factory: false }),
+  w("debounce", "buttons", "Tempo de debounce", "Tempo que o mouse espera antes de aceitar outro clique.", { type: "range", min: 1, max: 50, step: 1, unit: "ms", factory: 3 }),
+  w("rest", "power", "Primeiro repouso", "Tempo parado até o primeiro nível de repouso, antes da suspensão.", { type: "range", min: 30, max: 1800, step: 30, unit: "s", factory: 60 }),
+  w("sleep", "power", "Suspensão", "Tempo parado até o dispositivo dormir para poupar bateria.", { type: "range", min: 1, max: 60, step: 1, unit: "min", factory: 10 }),
+];
+
 let audio: AudioState = {
   outputs: [
     { id: "o-hs", name: "Cloud II Wireless", kind: "headset", vendor: "HyperX", model: "Cloud II Wireless", finish: "default", volume: 72, muted: false, isDefault: true, format: "48 kHz, 16 bits" },
@@ -107,6 +123,7 @@ export function sample(): Api {
   // ?aparelho=marca|modelo|tipo|formato|cor abre só esse aparelho, para conferir um modelo específico.
   const one = q.get("aparelho")?.split("|");
   if (one) snap.devices = [dev({ id: one[2] === "keyboard" ? "kb" : "mouse", vendor: one[0]!, model: one[1]!, kind: one[2] as Device["kind"], layout: (one[3] || undefined) as Device["layout"], finish: (one[4] || "black") as Device["finish"], groups: one[2] === "mouse" && !q.has("sistema") ? ["sensor", "memory"] : [], ...(q.has("sistema") ? { identification: "system" as const, vid: 0x1234, pid: 1 } : {}) })];
+  if (one?.[1] === "M900 Pro") { controls.mouse = m900; snap.devices[0]!.groups = ["sensor", "buttons", "power"]; }
   if (q.has("nivel")) Object.assign(settings, { quality: q.get("nivel") });
   const before = new Map<string, Pick<Device, "vendor" | "model" | "identification">>();
   const subs = new Map<string, Set<(v: never) => void>>();

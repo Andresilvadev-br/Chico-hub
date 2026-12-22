@@ -323,7 +323,11 @@ impl Engine {
             let quiet: Vec<(String, bool)> = {
                 let s = self.state.lock();
                 let wants = |d: &&Device| d.connected && d.battery.is_none() && s.binds.get(&d.id).is_some_and(|b| chico_protocols::announces(&b.protocol.family));
-                s.devices.iter().filter(wants).map(|d| (d.id.clone(), !matches!(d.identification, Identification::Device | Identification::User))).collect()
+                let unnamed = |d: &Device| {
+                    let passive = d.protocol.as_deref().is_some_and(chico_protocols::passive);
+                    if passive { self.store.device_data(&d.id)["told"].is_null() } else { !matches!(d.identification, Identification::Device | Identification::User) }
+                };
+                s.devices.iter().filter(wants).map(|d| (d.id.clone(), unnamed(d))).collect()
             };
             if quiet.is_empty() || self.generation.load(Relaxed) != generation {
                 return;
@@ -333,7 +337,7 @@ impl Engine {
                     continue;
                 }
                 if unnamed {
-                    // O mesmo aviso traz o modelo: refaz a ficha inteira.
+                    // O mesmo aviso traz o modelo, e com ele os ajustes: refaz a ficha inteira.
                     return self.refresh();
                 }
                 self.poll_battery();
@@ -401,16 +405,25 @@ impl Engine {
                 bind = Some(Bind { protocol: p, ifaces: d.interfaces.clone(), slot: None });
             }
         }
-        // Quem escolheu o modelo à mão manda mais que o código recebido.
-        if passive(&bind) && d.connected && d.identification != Identification::User {
+        if passive(&bind) && d.connected {
             let name = self.session(bind.as_ref().unwrap(), &session, |x| x.info()).ok().and_then(|i| i.name).or_else(|| told.clone());
             if let Some(n) = name {
                 if told.as_ref() != Some(&n) {
                     let _ = self.store.patch_device(&d.id, json!({"told": n}));
                 }
-                d.model = n;
-                d.identification = Identification::Device;
+                // Quem escolheu o modelo à mão manda mais que o código recebido.
+                if d.identification != Identification::User {
+                    d.model = n;
+                    d.identification = Identification::Device;
+                }
             }
+        }
+        // O que o mouse disse de si vale para a próxima sessão, mesmo que ele esteja dormindo ao abrir.
+        if passive(&bind)
+            && let Some(n) = self.store.device_data(&d.id)["told"].as_str()
+            && let Some(b) = &mut bind
+        {
+            b.protocol.params.insert("told".into(), json!(n));
         }
         let entry = self.catalog.devices.iter().find(|e| e.name == d.model && Some(e.vid) == d.vid);
         // Receptor de várias marcas: só com o modelo se sabe de quem é o aparelho.
@@ -436,6 +449,7 @@ impl Engine {
                 d.serial = info.serial.or(d.serial.take());
                 // Bateria e ajustes são lidos à parte: a falha de um não esconde o outro.
                 let battery = x.battery();
+                x.recall(data["written"].as_object().unwrap_or(&Map::new()));
                 match (battery, x.controls()) {
                     (Err(e), Err(_)) => Err(e),
                     (b, c) => {
@@ -528,13 +542,22 @@ impl Engine {
         self.state.lock().devices.iter().find(|d| d.id == id).cloned().ok_or_else(|| Error::NotFound(tr("aparelho não encontrado").into()))
     }
 
+    /// Últimos valores gravados em ajustes que o aparelho não deixa ler.
+    fn written(&self, id: &str) -> Map<String, Value> {
+        self.store.device_data(id)["written"].as_object().cloned().unwrap_or_default()
+    }
+
     fn controls(&self, id: &str) -> Result<Vec<Control>> {
         let d = self.device(id)?;
         let mut c = if d.kind == DeviceKind::Monitor {
             let all = self.sys.monitors(true)?;
             all.iter().find(|m| d.instance_ids.iter().any(|i| i.eq_ignore_ascii_case(&m.instance))).map(monitor_controls).unwrap_or_default()
         } else if self.state.lock().binds.contains_key(id) {
-            self.with(id, |x| x.controls())?
+            let written = self.written(id);
+            self.with(id, |x| {
+                x.recall(&written);
+                x.controls()
+            })?
         } else {
             vec![]
         };
@@ -568,20 +591,29 @@ impl Engine {
         }
         let backup: Map<String, Value> = plan.iter().map(|(c, _)| (c.id.clone(), c.value.clone())).collect();
         self.store.log("backup", id, Value::Object(backup))?;
-        for (c, v) in &plan {
-            let r = if d.kind == DeviceKind::Monitor {
-                self.set_monitor(&d.instance_ids[0], &before, &plan, &c.id, v, save)
-            } else {
-                self.with(id, |x| x.set(&c.id, v))
-            };
-            r.map_err(|e| Error::Device(format!("{}: {e}", c.label)))?;
-        }
-        let blind: Map<String, Value> = plan.iter().filter(|(c, _)| c.access == Access::Write).map(|(c, v)| (c.id.clone(), (*v).clone())).collect();
+        let mut done = 0;
+        let mut written = self.written(id);
+        let r = if d.kind == DeviceKind::Monitor {
+            plan.iter().try_for_each(|(c, v)| self.set_monitor(&d.instance_ids[0], &before, &plan, &c.id, v, save).map(|_| done += 1))
+        } else {
+            let mut all = written.clone();
+            all.extend(plan.iter().map(|(c, v)| (c.id.clone(), (*v).clone())));
+            self.with(id, |x| {
+                x.recall(&all);
+                plan.iter().try_for_each(|(c, v)| x.set(&c.id, v).map(|_| done += 1))
+            })
+        };
+        // O que já chegou ao aparelho é lembrado mesmo que o ajuste seguinte falhe.
+        let blind: Map<String, Value> = plan[..done].iter().filter(|(c, _)| c.access == Access::Write).map(|(c, v)| (c.id.clone(), (*v).clone())).collect();
         if !blind.is_empty() {
-            let mut w = self.store.device_data(id)["written"].as_object().cloned().unwrap_or_default();
-            w.extend(blind);
-            self.store.patch_device(id, json!({"written": w}))?;
+            written.extend(blind);
+            self.store.patch_device(id, json!({"written": written}))?;
         }
+        r.map_err(|e| match e {
+            // Pedido recusado com explicação própria, que pode envolver mais de um ajuste.
+            Error::Invalid(_) => e,
+            e => Error::Device(format!("{}: {e}", plan[done].0.label)),
+        })?;
         let mut after = self.controls(id)?;
         for c in after.iter_mut().filter(|c| c.access == Access::ReadWrite) {
             if let Some(v) = values.get(&c.id).filter(|v| !same(v, &c.value)) {
@@ -1120,13 +1152,17 @@ struct Probe {
     controls: Vec<Control>,
 }
 
-/// O que o aparelho não deixa ler é mostrado com o último valor gravado, e isso é dito na tela.
+/// O que o aparelho não deixa ler é mostrado com o último valor gravado, e isso é dito na tela. Quem tem
+/// valor de fábrica ganha um aviso único no alto da página.
 fn remember(controls: &mut [Control], written: &Value) {
     for c in controls.iter_mut().filter(|c| c.access == Access::Write && c.value.is_null()) {
         if let Some(v) = written.get(&c.id).filter(|v| c.validate(v).is_ok()) {
             c.value = v.clone();
+            if c.factory.is_some() {
+                continue;
+            }
             c.note.get_or_insert(tr("Este aparelho não informa o valor atual. O mostrado é o último gravado pelo CHICO HUB.").into());
-        } else {
+        } else if c.factory.is_none() {
             c.note.get_or_insert(tr("Este aparelho não informa o valor atual.").into());
         }
     }

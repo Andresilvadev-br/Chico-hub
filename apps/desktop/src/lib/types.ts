@@ -42,6 +42,8 @@ interface Base {
   id: string; label: string; help: string; group: Group;
   access: "read_write" | "read" | "write" | "external" | "unavailable";
   experimental?: boolean; note?: string | null;
+  /** Ponto de partida quando o aparelho não deixa ler o valor atual. */
+  factory?: unknown;
 }
 export type Control = Base & (
   | { type: "range"; min: number; max: number; step: number; unit: string; value: number | null }
