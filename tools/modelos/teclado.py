@@ -83,6 +83,12 @@ _mem = {}
 
 def letra(txt, fonte, alt, larg=1., peso=0.):
     k = (txt, fonte, alt, larg, peso)
+    if 'chakra' in fonte and k not in _mem and set(txt) & set('&*'):          # nesta fonte o & parece 8 e o * some
+        p = [letra(c, 'montserrat-600.ttf' if c in '&*' else fonte, alt, larg * (.95 if c in '&*' else 1), peso) for c in txt]
+        x, g = 0, []
+        for q in p:
+            b = q.bounds; g.append(affinity.translate(q, x - b[0], 0)); x += b[2] - b[0] + alt * .14
+        _mem[k] = affinity.translate(unary_union(g), -(x - alt * .14) / 2, 0)
     if k not in _mem:
         p = unary_union([Polygon(a, h).buffer(0) for a, h in texto(txt, FONTE(fonte), alt, .1)])
         p = affinity.scale(p, larg, 1, origin=(0, 0)).buffer(peso)
@@ -260,3 +266,70 @@ def switch(cx, cy, h=5.9):
 
 def vira(m):
     return m[0], [f[::-1] for f in m[1]]
+
+
+# ───────────── montagem comum ─────────────
+def alinha60(x0, y0, ultima):
+    """(nome, x, y, largura, fileira 1-5) de um 60 %; x, y = canto da célula."""
+    L = []
+    for r, fila in enumerate(ANSI60 + [ultima]):
+        x = x0
+        for n, w in fila:
+            L.append((n, x, y0 + r * U, w, r + 1)); x += w * U
+    return L
+
+
+def alinha_tkl(x0, y0, vao_f, ultima, vao=.25):
+    """TKL: fileira F, bloco principal e navegação. vao_f: folga entre a fileira F e os números (mm)."""
+    xn = x0 + (15 + vao) * U; y1 = y0 + U + vao_f
+    L = [('esc', x0, y0, 1, 0)] + [(f'f{i + 1}', x0 + (2 + i + .5 * (i // 4)) * U, y0, 1, 0) for i in range(12)]
+    L += [(n if n != 'esc' else 'crase', *q) for n, *q in alinha60(x0, y1, ultima)]
+    for r, ns in enumerate((('prtsc', 'scrlk', 'pause'), ('ins', 'home', 'pgup'), ('del', 'end', 'pgdn'), (), (None, 'cima', None), ('esq', 'baixo', 'dir'))):
+        L += [(n, xn + i * U, y0 if r == 0 else y1 + (r - 1) * U, 1, r) for i, n in enumerate(ns) if n]
+    return L
+
+
+class Kit:
+    """Acumula as peças de um teclado: tecla, legendas, luz e chave de cada posição."""
+
+    def __init__(s, pose, z0, folga=.475, f=.55, rt=1.1):
+        s.P, s.pose, s.z0, s.folga, s.f, s.rt, s.sw, s.ha = {}, pose, z0, folga, f, rt, [], []
+
+    def tecla(s, n, x, y, w, per, rec, mat, luz, zl=-.7, cova=.6, convexa=False, lado_luz=8.3):
+        """x, y: canto da célula. Devolve a Tecla para as legendas."""
+        cx, cy = x + w * U / 2, y + U / 2
+        t = Tecla(cx, cy, w, s.z0, per, rec, cova, s.f, s.rt, convexa, s.folga); t.cel = y
+        V, F = vira(t.malha())
+        s.P[f'tecla_{n}'] = objeto(f'tecla_{n}', s.pose(V), F, None, mat); arestas(s.P[f'tecla_{n}'], 50)
+        a, b = switch(cx, cy); s.sw.append(vira(a)); s.ha.append(vira(b))
+        if luz:
+            q = np.c_[anel(cx, cy, lado_luz, lado_luz, .8, 2, 1, 1), np.full(12, zl)]
+            s.P[f'luz_{n}'] = objeto(f'luz_{n}', s.pose(q), [list(range(12))[::-1]], None, luz)
+        if n in ('f', 'j'):
+            k = np.array(traco([(cx - 1.8, t.y1 - 1.6), (cx + 1.8, t.y1 - 1.6)], .55, 'round').exterior.coords)[:-1]
+            s.P[f'guia_{n}'] = objeto(f'guia_{n}', s.pose(np.vstack([t.em_cima(k, -.1), t.em_cima(k, .32)])), pele([np.zeros((len(k), 3))] * 2, False, True)[1], None, mat); arestas(s.P[f'guia_{n}'], 40)
+        return t
+
+    def legenda(s, nome, t, g, dy, mat, dx=0.):
+        """g: desenho com y para cima; dy: distância do centro ao alto da célula (mm)."""
+        v, f = triangula(affinity.scale(g, 1, -1, origin=(0, 0)))
+        s.P[nome] = objeto(nome, s.pose(t.em_cima(v + [t.cx + dx, t.cel + dy])), f, None, mat)
+
+    def plano(s, nome, g, x, y, z, mat):
+        v, f = triangula(affinity.scale(g, 1, -1, origin=(0, 0)))
+        s.P[nome] = objeto(nome, s.pose(np.c_[v + [x, y], np.full(len(v), z)]), f, None, mat)
+
+    def chaves(s, caixa_, haste):
+        for n, l, m in (('switches', s.sw, caixa_), ('hastes', s.ha, haste)):
+            V, F = soma(*l); s.P[n] = objeto(n, s.pose(V), F, None, m); arestas(s.P[n], 40)
+
+
+def desenho(arq, nome):
+    import json
+    return unary_union([Polygon(q[0], q[1:]).buffer(0) for q in json.load(open(os.path.join(AQUI, arq)))[nome]])
+
+
+def moldado(g, w=5.2, h=3.9, e=.42):
+    """Contorno arredondado em volta de um sinal pequeno."""
+    b = box(-w / 2, -h / 2, w / 2, h / 2).buffer(-.6).buffer(.6)
+    return unary_union([b.difference(b.buffer(-e)), g])

@@ -41,14 +41,21 @@ TECLADO = dict(
         'topo': ((-14.8, 5.2, 60), (-14.8, 5.2, 0), 0), 'lado': ((90, 5.27, 1.85), (-14.8, 5.27, 1.85), 0),
     },
     luzes=(('teto', (-22, -4, 34), (40, 16), 11000), ('esq', (26, 8, 17), (9, 30), 5200), ('dir', (-56, 6, 14), (7, 30), 4200), ('fundo', (-14.8, -40, 22), (44, 8), 8200), ('frente', (-20, 52, 20), (40, 8), 6500)),
-    sai={'tecla_': 7.2, 'letra_': 7.2, 'funcao_': 7.2, 'guia_': 7.2, 'marca': 7.2, 'switches': 4.4, 'hastes': 5.0, 'luz_': 2.9, 'placa': 2.4},
+    sai={'tecla_': 7.2, 'letra_': 7.2, 'funcao_': 7.2, 'guia_': 7.2, 'marca': 7.2, 'capa_': 4, 'switches': 4.4, 'hastes': 5.0, 'luz_': 2.9, 'placa': 2.4},
 )
+
+# TKL: mesmas vistas, um pouco mais longe e centradas em 35,4 cm
+_t = lambda p, a, k=1.19: tuple(n + (q - c) * k for q, c, n in zip(p, a, (a[0] * k, a[1] * k, a[2])))
+TKL = dict(TECLADO, orto=38, vistas={n: (_t(p, a), _t(a, a), l) for n, (p, a, l) in TECLADO['vistas'].items()}, luzes=tuple((n, (x * 1.19, y * 1.19, z), t, e * 1.25) for n, (x, y, z), t, e in TECLADO['luzes']))
 
 
 def abre_teclado(P, k, sai, marca_na_caixa):
     for n, o in P.items():
         d = max((c for c in sai if n.startswith(c)), key=len, default=None)
-        o.location = (0, 0, sai[d] * k if d and not (n == 'marca' and marca_na_caixa) else 0)
+        z = sai[d] if d and not (n == 'marca' and marca_na_caixa) else 0
+        if 'capa_nome' in P and n.startswith(('marca', 'led_', 'sinal_')):          # impressos na plaqueta do nome
+            z = sai['capa_']
+        o.location = (0, 0, z * k)
 
 
 def principal(nome, monta, args, tipo=None):
@@ -75,10 +82,10 @@ def principal(nome, monta, args, tipo=None):
                 l = bpy.data.lights.new(n, 'AREA'); l.shape = 'RECTANGLE'; l.size, l.size_y = tam; l.energy = e
                 o = bpy.data.objects.new(n, l); sc.collection.objects.link(o); o.location = p; olha(o, (0, 6, 0))
         if tipo:
-            abre_teclado(P, 1 if v == 'explodida' else 0, tipo['sai'], 'caixa' in P)
+            abre_teclado(P, 1 if v == 'explodida' else 0, tipo['sai'], any(n in P for n in ('caixa', 'aro')))
         else:
             abre(P, 1 if v == 'explodida' else 0)
-        camera(pos, alvo, lente or 85, ((31.5 if v == 'topo' else 13.5) if tipo else 14.2) if not lente else None)
+        camera(pos, alvo, lente or 85, ((tipo.get('orto', 31.5) if v == 'topo' else 13.5 + tipo.get('orto', 31.5) - 31.5) if tipo else 14.2) if not lente else None)
         cam = sc.camera
         if v == 'topo':
             cam.rotation_euler = (0, 0, math.pi)              # frente do mouse para cima

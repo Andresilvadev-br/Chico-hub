@@ -11,6 +11,7 @@ medidas oficiais e de medições feitas nas fotos dos fabricantes.
 - `previas.py` – câmeras e vista explodida.
 - `teclado.py` – gerador de teclados: tecla, legenda, luz e switch são peças próprias (`tecla_a`, `letra_a`, `luz_a`…).
 - `familias.json` – aparelhos que dividem a mesma carcaça e como isso foi conferido.
+- `redragon.json` – contorno dos emblemas da Redragon (peças `marca`, removíveis; a marca é do fabricante).
 - `fontes/` – fontes livres (OFL) usadas nas legendas, com as licenças.
 - Um arquivo por aparelho: só números medidos e a lista de peças.
 
@@ -21,8 +22,11 @@ medidas oficiais e de medições feitas nas fotos dos fabricantes.
 | VXE Dragonfly R1 (toda a linha) | ~120,6 × 64 × 37,8 mm (lojas) | 120,1 × 63,7 × 37,9 mm | 32 |
 | HyperX Alloy Origins 60 | 296,0 × 105,5 × 36,9 mm | 296,0 × 105,6 × 37,2 mm | 233 |
 | Akko/MonsGeek FUN60 Pro e Max | não publicada | 293,5 × 104,2 × 37,0 mm | 195 |
+| Redragon Kumara K552 | 354 × 123 × 37 mm (lojas) | 354,0 × 123 × 37,9 mm + cabo | 317 |
+| Redragon Fizz K617 | 296 × 106 × 34 mm (lojas) | 296,0 × 106,9 × 35,6 mm | 226 |
+| HyperX Alloy Origins Core | 360,0 × 132,5 × 34,5 mm | 360,0 × 132,6 × 34,2 mm | 295 |
 
-Limites conhecidos: o fundo do R1, do Alloy Origins 60 e do FUN60 é estimado, porque não há foto oficial dele;
+Limites conhecidos: o fundo do R1, dos dois Alloy Origins, do FUN60 e do K617 é estimado, porque não há foto oficial dele;
 as legendas usam fontes parecidas, não as originais; nenhuma foto de fabricante é guardada aqui; textos regulatórios da
 etiqueta de baixo (CE, FCC…) não foram reproduzidos; a seção transversal entre as vistas é
 deduzida das linhas visíveis em duas fotos ao mesmo tempo, não medida no aparelho real.

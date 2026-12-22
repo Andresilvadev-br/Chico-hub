@@ -40,7 +40,7 @@ def teclas(P):
 
 C0 = (0, 60, 7.5)
 CASCO, TECLAS = Superficie(casco, C0), Superficie(teclas, (0, 45, 6), (1, .7, 1))
-MIOLO = Superficie(lambda P: np.maximum(casco(P) + .08, teclas(P) + .11), C0)
+MIOLO = Superficie(lambda P: np.logaddexp(40 * (casco(P) + .08), 40 * (teclas(P) + .11)) / 40, C0)      # encontro arredondado
 LADO = [(26.02, 48.4), (26.2, 45), (26.36, 40), (26.48, 35), (26.57, 30), (26.63, 25), (26.68, 20), (26.7, 15), (26.68, 11.6)]
 
 
