@@ -44,7 +44,7 @@ impl Dev<'_> {
     }
     fn list(&self, key: &DEVPROPKEY) -> Vec<String> {
         let Some((_, b)) = self.raw(key) else { return vec![] };
-        let w: Vec<u16> = b.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+        let w: Vec<u16> = b.as_chunks().0.iter().map(|c| u16::from_le_bytes(*c)).collect();
         w.split(|c| *c == 0).filter(|s| !s.is_empty()).map(|s| String::from_utf16_lossy(s).trim().to_string()).collect()
     }
     fn text(&self, key: &DEVPROPKEY) -> Option<String> {

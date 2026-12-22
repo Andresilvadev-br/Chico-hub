@@ -74,9 +74,12 @@
     ro.observe(board);
     for (const el of board.children) ro.observe(el);
     const off = app.api.onLevels(levels);
+    // Programas que começam ou param de tocar não geram aviso do Windows.
+    const again = setInterval(() => { if (!drag && !board.contains(document.activeElement?.closest("input[type=range]:active") ?? null)) void app.loadAudio(); }, 3000);
+    void app.loadAudio();
     animate([...board.querySelectorAll(".strip")], { opacity: [0, 1], x: [-20, 0] }, { spring: "standard", stagger: stagger(35), onUpdate: measure }).then(measure);
     animate([...board.querySelectorAll(".out")], { opacity: [0, 1], x: [20, 0] }, { spring: "standard", stagger: stagger(45), onUpdate: measure }).then(measure);
-    return () => { ro.disconnect(); off(); };
+    return () => { ro.disconnect(); off(); clearInterval(again); };
   });
 
   function route(s: Source, n: Send, to: string) {
@@ -132,7 +135,9 @@
 <section>
   <h1>{t("Áudio")}</h1>
   <div class="scroll">
-    <div class="board" bind:this={board}>
+    {#if app.audioError}<div class="empty"><h2>{t("O Windows não informou o áudio")}</h2><p class="dim">{app.audioError}</p><button class="btn" onclick={() => app.loadAudio()}>{t("Tentar de novo")}</button></div>
+    {:else if !a.outputs.length && !a.sources.length}<div class="empty"><h2>{t("Nenhum dispositivo de áudio ativo")}</h2><p class="dim">{t("Conecte um fone, caixa de som ou microfone.")}</p></div>{/if}
+    <div class="board" class:gone={!a.outputs.length && !a.sources.length} bind:this={board}>
       <svg bind:this={svg} width={size.w} height={size.h} aria-hidden="true">
         {#each wires as w (w.key)}
           <path class="glow" data-src={w.src} data-off={w.off ? "1" : undefined} d={w.d} stroke={w.c} />
@@ -142,7 +147,7 @@
       </svg>
 
       <div class="left">
-        {#each sections as [kind, label] (kind)}
+        {#each sections.filter(([k]) => a.sources.some((s) => s.kind === k)) as [kind, label] (kind)}
           <h2>{t(label)}</h2>
           {#each a.sources.filter((s) => s.kind === kind) as s (s.id)}
             {@const exp = !!open[s.id]}
@@ -207,6 +212,7 @@
   h3 { font-size: 17px; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .scroll { overflow: hidden auto; min-height: 0; scrollbar-gutter: stable; }
   .board { position: relative; display: grid; grid-template-columns: minmax(360px, 1fr) clamp(90px, 15vw, 420px) minmax(340px, 1.050fr); align-items: start; min-height: 100%; }
+  .gone { display: none; }
   svg { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
   path { fill: none; stroke-linecap: round; }
   .wire { stroke-width: 2.500; transition: stroke-opacity 0.2s; }

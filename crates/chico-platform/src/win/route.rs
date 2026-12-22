@@ -160,7 +160,7 @@ fn run(from: &RouteSource, out: &str, ctl: &Ctl, ready: &mpsc::Sender<Result<()>
             if n > 0 {
                 let b = std::slice::from_raw_parts_mut(writer.GetBuffer(n as u32).map_err(err)? as *mut f32, n * 2);
                 let to = f32::from_bits(ctl.gain.load(Relaxed));
-                for s in b.chunks_exact_mut(2) {
+                for s in b.as_chunks_mut::<2>().0 {
                     gain += (to - gain) * 0.002; // sem estalo ao mexer no volume
                     s[0] = ring.pop_front().unwrap_or(0.0) * gain;
                     s[1] = ring.pop_front().unwrap_or(0.0) * gain;

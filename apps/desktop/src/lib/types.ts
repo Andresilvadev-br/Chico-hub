@@ -4,7 +4,7 @@ export type Kind =
 export type Connection = "usb" | "wireless" | "bluetooth" | "display" | "internal" | "unknown";
 export type Finish = "graphite" | "white" | "pink" | "lilac" | "blue" | "green" | "red" | "yellow" | "black" | "default";
 
-export interface Battery { percent: number | null; charging: boolean; at: number }
+export interface Battery { percent: number | null; charging: boolean; at: number; from_voltage?: boolean }
 export interface Device {
   id: string;
   kind: Kind;
@@ -21,6 +21,14 @@ export interface Device {
   /** Só aparência: escolhas do usuário para a ilustração. */
   finish: Finish;
   layout?: "60" | "tkl" | "full";
+  identification: "device" | "catalog" | "system" | "user" | "ambiguous";
+  candidates: string[];
+  vid: number | null;
+  pid: number | null;
+  serial: string | null;
+  firmware: string | null;
+  protocol: string | null;
+  driver: { description: string | null; provider: string | null; version: string | null; date: string | null; inf: string | null; problem: number };
 }
 
 export type Group = "sensor" | "buttons" | "power" | "memory" | "microphone" | "audio" | "lighting" | "screen";
@@ -37,7 +45,8 @@ export type Control = Base & (
   | { type: "range"; min: number; max: number; step: number; unit: string; value: number | null }
   | { type: "choice"; options: Choice[]; value: Choice["value"] | null }
   | { type: "toggle"; value: boolean | null }
-  | { type: "dpi_stages"; min: number; max: number; step: number; max_stages: number; min_stages: number; xy: boolean; colors: boolean; value: DpiConfig }
+  | { type: "dpi_stages"; min: number; max: number; step: number; max_stages: number; min_stages: number; xy: boolean; colors: boolean; value: DpiConfig | null }
+  | { type: "color"; value: string | null }
 );
 
 export interface Endpoint {
@@ -52,5 +61,41 @@ export interface AudioState { outputs: Endpoint[]; sources: Source[] }
 /** Pico por canal, 0–1. */
 export type Levels = Record<string, [number, number]>;
 
-export interface Profile { id: string; name: string }
-export interface Snapshot { devices: Device[]; profiles: Profile[]; activeProfile: string }
+export interface Profile {
+  id: string; name: string; executables: string[]; priority: number; enabled: boolean;
+  devices: Record<string, Record<string, unknown>>; audio: unknown; updated: number;
+}
+export interface Settings {
+  language: "pt-BR" | "en"; theme: "dark" | "light"; accent: string; autostart: boolean; start_minimized: boolean; close_to_tray: boolean;
+  notifications: { battery: boolean; connection: boolean; downloads: boolean; profiles: boolean };
+  motion: number; eco: boolean; battery_alerts: number[]; check_updates: boolean; auto_profiles: boolean;
+}
+export interface Snapshot { devices: Device[]; profiles: Profile[]; activeProfile: string; settings: Settings; version: string; scanned: boolean }
+
+export interface Transfer {
+  state: "downloading" | "verifying" | "ready" | "installing" | "done" | "failed";
+  received: number; total: number | null; signer: string | null; error: string | null; reboot: boolean;
+}
+export interface Software {
+  id: string; name: string; vendor: string; kind: "app" | "driver" | "firmware" | "web"; page: string; notice: string | null;
+  installed: { version: string; publisher: string } | null; launchable: boolean; running: boolean;
+  download: { version: string; format: string } | null; update: boolean; devices: string[]; transfer: Transfer | null;
+}
+export interface BatterySample { at: number; percent: number; charging: boolean }
+export interface BatteryView {
+  device: string; history: BatterySample[];
+  analysis: { drain_per_hour: number | null; hours_left: number | null; observed_hours: number; observed_drop: number; confidence: number };
+}
+export interface CatalogEntry { vendor: string; model: string; kind: Kind; vid: string; pids: string[]; protocol: string | null; level: Device["level"] }
+export type DiagEvent = { device: string | null } & (
+  | { type: "rate"; hz: number; average: number; peak: number; jitter_us: number; samples: number }
+  | { type: "button"; button: string; down: boolean }
+  | { type: "double_click"; button: string; ms: number }
+  | { type: "wheel"; delta: number; horizontal: boolean }
+  | { type: "key"; scan: number; down: boolean }
+);
+export interface Update { version: string; notes: string | null; date: number | null }
+export interface Events {
+  snapshot: Snapshot; "audio-changed": null; error: { message: string }; diag: DiagEvent; update: Update | null;
+  "update-progress": { received: number; total: number | null }; transfer: { id: string; transfer: Transfer | null }; drivers: Software[];
+}

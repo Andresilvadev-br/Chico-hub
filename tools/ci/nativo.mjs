@@ -1,5 +1,6 @@
 // Abre o aplicativo instalado, conversa com o WebView2 dele e fotografa a janela real.
-import { spawn } from "node:child_process";
+import { execSync, spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 const require = createRequire(new URL("../../apps/desktop/package.json", import.meta.url));
 const { chromium } = require("playwright-core");
@@ -13,7 +14,15 @@ for (const scale of [1, 1.25, 1.5, 1.75, 2]) {
     await wait(500);
     browser = await chromium.connectOverCDP("http://127.0.0.1:9222").catch(() => null);
   }
-  if (!browser) throw new Error("o WebView2 não abriu");
+  if (!browser) {
+    const sh = (c) => { try { return execSync(c, { encoding: "utf8" }); } catch (e) { return String(e.message); } };
+    console.log("saiu com", app.exitCode, app.signalCode);
+    console.log(readFileSync(`${process.env.LOCALAPPDATA}/br.chicohub.desktop/chico-hub.log`, "utf8").slice(-3000));
+    console.log(sh('powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { $_.Name -match \'chico|msedgewebview2\' } | ForEach-Object { $_.ProcessId; $_.CommandLine }"'));
+    console.log(sh("netstat -ano | findstr LISTENING | findstr 922"));
+    console.log(sh('reg query "HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\EdgeUpdate\\Clients\\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" /v pv'));
+    throw new Error("o WebView2 não abriu");
+  }
   const page = browser.contexts()[0].pages()[0];
   page.on("pageerror", (e) => bad.push(`${scale}: ${e.message}`));
   await page.waitForSelector("main > *", { timeout: 20000 });
@@ -25,6 +34,11 @@ for (const scale of [1, 1.25, 1.5, 1.75, 2]) {
     const r = await page.evaluate(() => ({ w: innerWidth, h: innerHeight, dpr: devicePixelRatio, over: document.documentElement.scrollWidth > innerWidth, text: document.querySelector("main")?.innerText.length ?? 0 }));
     if (r.over || !r.text) bad.push(`${n} em ${scale}: ${JSON.stringify(r)}`);
     await page.screenshot({ path: `${out}/nativo-${n}-${scale * 100}.png` });
+    // Prova visível no próprio registro da execução, sem baixar o artefato.
+    if (scale === 1 || n === "home") {
+      const jpg = await page.screenshot({ type: "jpeg", quality: 45, scale: "css" });
+      console.log(`::group::imagem ${n}-${scale * 100}\nJPG ${n}-${scale * 100} ${jpg.toString("base64")}\n::endgroup::`);
+    }
   }
   console.log(`ok: janela nativa a ${scale * 100}%, ${names.length} páginas`);
   await browser.close().catch(() => {});

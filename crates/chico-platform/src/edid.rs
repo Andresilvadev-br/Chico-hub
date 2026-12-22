@@ -8,7 +8,7 @@ pub fn name(e: &[u8]) -> Option<String> {
     if e[..128].iter().fold(0u8, |a, b| a.wrapping_add(*b)) != 0 {
         return None;
     }
-    let d = e[54..126].chunks_exact(18).find(|d| d[..4] == [0, 0, 0, 0xFC])?;
+    let d = e[54..126].as_chunks::<18>().0.iter().find(|d| d[..4] == [0, 0, 0, 0xFC])?;
     let s: String = d[5..].iter().take_while(|c| **c != b'\n').map(|c| *c as char).collect();
     let s = s.trim().to_string();
     (!s.is_empty()).then_some(s)

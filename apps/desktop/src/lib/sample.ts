@@ -1,9 +1,11 @@
 /** Dados de amostra para desenvolver a interface sem aparelhos. Nunca entra no build de produção. */
 import type { Api } from "./api.ts";
-import type { AudioState, Control, Device, Levels, Snapshot } from "./types.ts";
+import type { AudioState, BatteryView, CatalogEntry, Control, Device, DiagEvent, Events, Levels, Profile, Settings, Snapshot, Software, Transfer } from "./types.ts";
 
 const dev = (d: Partial<Device> & Pick<Device, "id" | "kind" | "vendor" | "model">): Device => ({
-  nickname: null, connection: "usb", connected: true, battery: null, level: "blue", groups: [], note: null, finish: "graphite", ...d,
+  nickname: null, connection: "usb", connected: true, battery: null, level: "blue", groups: [], note: null, finish: "graphite", identification: "catalog", candidates: [],
+  vid: 0x046d, pid: 0xc09b, serial: "SN-EXEMPLO", firmware: "14.2.8", protocol: null,
+  driver: { description: null, provider: "Microsoft", version: "10.0.26100.1", date: "2006-06-21", inf: null, problem: 0 }, ...d,
 });
 const bat = (percent: number, charging = false) => ({ percent, charging, at: Date.now() });
 
@@ -12,6 +14,7 @@ const devices: Device[] = [
   dev({ id: "kb", kind: "keyboard", vendor: "Redragon", model: "K617 Fizz", layout: "60", finish: "default", note: "Teclado reconhecido. A Redragon não publica o protocolo deste modelo, então os ajustes ficam no software oficial." }),
   dev({ id: "hs", kind: "headset", vendor: "HyperX", model: "Cloud II Wireless", connection: "wireless", battery: bat(17), level: "yellow", groups: ["microphone", "power", "audio"], finish: "pink" }),
   dev({ id: "mic", kind: "microphone", vendor: "HyperX", model: "SoloCast", groups: ["audio"], finish: "white" }),
+  dev({ id: "kb2", kind: "keyboard", vendor: "Keychron", model: "Q1", layout: "tkl", level: "yellow", groups: ["lighting"], finish: "graphite", protocol: "via" }),
   dev({ id: "mon", kind: "monitor", vendor: "AOC", model: "24G2", connection: "display", groups: ["screen"] }),
   dev({ id: "pad", kind: "controller", vendor: "HyperX", model: "Clutch Gladiate RGB" }),
   dev({ id: "mouse2", kind: "mouse", vendor: "VXE", model: "MAD R", connection: "wireless", battery: bat(100, true) }),
@@ -56,12 +59,94 @@ let audio: AudioState = {
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+controls.kb2 = [
+  { id: "brightness", group: "lighting", label: "Brilho", access: "read_write", type: "range", min: 0, max: 100, step: 1, unit: "%", value: 80, help: "" },
+  { id: "effect", group: "lighting", label: "Efeito", access: "read_write", type: "choice", options: [{ value: 0, label: "Desligado" }, { value: 1, label: "Cor fixa" }, { value: 2, label: "Respiração" }], value: 1, help: "" },
+  { id: "color", group: "lighting", label: "Cor", access: "write", type: "color", value: null, help: "", note: "Este aparelho não informa o valor atual." },
+];
+const prof = (id: string, name: string, p: Partial<Profile> = {}): Profile => ({ id, name, executables: [], priority: 0, enabled: true, devices: {}, audio: null, updated: 0, ...p });
+const settings: Settings = {
+  language: "pt-BR", theme: "dark", accent: "#2f6bff", autostart: true, start_minimized: true, close_to_tray: true,
+  notifications: { battery: true, connection: false, downloads: true, profiles: false }, motion: 1, eco: false, battery_alerts: [20, 10], check_updates: true, auto_profiles: true,
+};
+const soft = (s: Partial<Software> & Pick<Software, "id" | "name" | "vendor">): Software => ({ kind: "app", page: "https://example.com", notice: null, installed: null, launchable: false, running: false, download: null, update: false, devices: [], transfer: null, ...s });
+const software: Software[] = [
+  soft({ id: "ghub", name: "Logitech G HUB", vendor: "Logitech", installed: { version: "2025.4.1", publisher: "Logitech" }, launchable: true, running: true, download: { version: "2026.8.1032159", format: "exe" }, update: true, devices: ["PRO X SUPERLIGHT 2"] }),
+  soft({ id: "ng", name: "HyperX NGENUITY", vendor: "HyperX", devices: ["Cloud II Wireless", "SoloCast", "Clutch Gladiate RGB"] }),
+  soft({ id: "as", name: "Attack Shark", vendor: "Attack Shark", notice: 'A fabricante publicou um aviso de segurança sobre arquivos infectados no pacote do G3PRO. Confira https://attackshark.com/pages/security-update e só execute instaladores cuja descrição seja "ATTACK SHARK Software Setup".' }),
+  soft({ id: "syn", name: "Razer Synapse 4", vendor: "Razer", download: { version: "2.6.0.890", format: "exe" } }),
+  soft({ id: "gg", name: "SteelSeries GG", vendor: "SteelSeries", download: { version: "125.0.0", format: "exe" } }),
+];
+function history(): BatteryView[] {
+  const now = Date.now();
+  const line = (from: number, rate: number) => Array.from({ length: 500 }, (_, i) => ({ at: now - (500 - i) * 1_200_000, percent: Math.max(4, Math.round(from - ((i * rate) % 80))), charging: false })).filter((_, i) => i % 72 < 40);
+  return [
+    { device: "mouse", history: [...line(96, 0.31), { at: now, percent: 76, charging: false }], analysis: { drain_per_hour: 0.9, hours_left: 84, observed_hours: 60, observed_drop: 54, confidence: 1 } },
+    { device: "hs", history: [...line(88, 0.52), { at: now, percent: 17, charging: false }], analysis: { drain_per_hour: 3.4, hours_left: 5, observed_hours: 60, observed_drop: 54, confidence: 1 } },
+    { device: "mouse2", history: [], analysis: { drain_per_hour: null, hours_left: null, observed_hours: 0, observed_drop: 0, confidence: 0 } },
+  ];
+}
+
 export function sample(): Api {
   const snap: Snapshot = {
-    devices, activeProfile: "global",
-    profiles: [{ id: "global", name: "Global" }, { id: "cs2", name: "Counter-Strike 2" }, { id: "work", name: "Trabalho" }],
+    devices, activeProfile: "global", settings, version: "0.2.0", scanned: true,
+    profiles: [prof("global", "Global", { devices: { mouse: { dpi: 1, polling_rate: 1 }, hs: { sidetone: 1 } }, audio: [] }), prof("cs2", "Counter-Strike 2", { executables: ["cs2.exe"], priority: 5 }), prof("work", "Trabalho")],
+  };
+  const q = new URLSearchParams(location.search);
+  if (q.has("vazio")) snap.devices = [];
+  const subs = new Map<string, Set<(v: never) => void>>();
+  const send = <K extends keyof Events>(k: K, v: Events[K]) => subs.get(k)?.forEach((f) => f(v as never));
+  const push = () => send("snapshot", structuredClone(snap));
+  const pace = (s: Software, transfer: Transfer | null) => { s.transfer = transfer; send("transfer", { id: s.id, transfer: structuredClone(transfer) }); };
+  const base: Transfer = { state: "downloading", received: 0, total: 48e6, signer: null, error: null, reboot: false };
+  // Só no servidor de desenvolvimento: o navegador faz as vezes do Raw Input.
+  const inputs = new AbortController();
+  const diag = (e: DiagEvent) => send("diag", e);
+  const scan: Record<string, number> = { KeyQ: 0x10, KeyW: 0x11, KeyA: 0x1e, KeyS: 0x1f, KeyD: 0x20, Space: 0x39 };
+  const run: Record<string, (a: never) => unknown> = {
+    "settings.set": ({ patch }: { patch: Partial<Settings> }) => { Object.assign(snap.settings, patch); push(); },
+    "profiles.activate": ({ id }: { id: string }) => { snap.activeProfile = id; push(); },
+    "profiles.save": ({ profile: p }: { profile: Partial<Profile> }) => {
+      const id = p.id ?? `p${Date.now()}`;
+      snap.profiles = [...snap.profiles.filter((x) => x.id !== id), prof(id, p.name!, { ...snap.profiles.find((x) => x.id === id), ...p })];
+      push();
+      return id;
+    },
+    "profiles.delete": ({ id }: { id: string }) => { snap.profiles = snap.profiles.filter((p) => p.id !== id); push(); },
+    "battery.overview": history,
+    "drivers.list": () => structuredClone(software),
+    "drivers.download": async ({ id }: { id: string }) => {
+      const s = software.find((x) => x.id === id)!;
+      for (let i = 1; i <= 6; i++) { pace(s, { ...base, received: i * 8e6 }); await wait(150); }
+      pace(s, { ...base, state: "verifying" });
+      await wait(300);
+      pace(s, { ...base, state: "ready", signer: "Logitech Inc" });
+    },
+    "drivers.install": ({ id }: { id: string }) => pace(software.find((x) => x.id === id)!, { ...base, state: "done" }),
+    "compat.catalog": async () => {
+      const all = (await import("../../../../catalog/devices.json")).default as unknown as (CatalogEntry & { name: string; protocol?: { family: string } })[];
+      return all.map((d) => ({ vendor: d.vendor[0]!.toUpperCase() + d.vendor.slice(1), model: d.name, kind: d.kind ?? "other", vid: d.vid, pids: d.pids, protocol: d.protocol?.family ?? null, level: d.protocol ? "yellow" : "blue" }));
+    },
+    "diag.input": ({ on }: { on: boolean }) => {
+      if (!on) return inputs.abort();
+      const o = { signal: inputs.signal };
+      const bt = ["left", "middle", "right"];
+      addEventListener("pointerdown", (e) => diag({ type: "button", device: "mouse", button: bt[e.button] ?? "back", down: true }), o);
+      addEventListener("pointerup", (e) => diag({ type: "button", device: "mouse", button: bt[e.button] ?? "back", down: false }), o);
+      addEventListener("pointermove", () => diag({ type: "rate", device: "mouse", hz: 998, average: 994, peak: 1003, jitter_us: 41, samples: 900 }), o);
+      for (const n of ["keydown", "keyup"] as const) addEventListener(n, (e) => { if (scan[e.code]) diag({ type: "key", device: "kb", scan: scan[e.code]!, down: n === "keydown" }); }, o);
+    },
   };
   return {
+    async call<T>(cmd: string, args: object = {}) { return (await run[cmd]?.(args as never)) as T; },
+    on(k, f) {
+      if (!subs.has(k)) subs.set(k, new Set());
+      subs.get(k)!.add(f as never);
+      if (k === "update" && q.has("atualizar")) setTimeout(() => send("update", { version: "0.3.0", notes: "Exemplo de notas da versão.", date: null }), 50);
+      return () => subs.get(k)!.delete(f as never);
+    },
+    updateCheck: async () => null,
+    async updateInstall() { for (let i = 1; i < 9; i++) { send("update-progress", { received: i * 1e6, total: 9e6 }); await wait(120); } throw new Error("dados de amostra"); },
     snapshot: async () => structuredClone(snap),
     controls: async (d) => structuredClone(controls[d] ?? []),
     async apply(d, values) {
@@ -69,7 +154,7 @@ export function sample(): Api {
       for (const c of controls[d] ?? []) if (c.id in values) c.value = values[c.id] as never;
       return structuredClone(controls[d] ?? []);
     },
-    async patchDevice(d, p) { Object.assign(snap.devices.find((x) => x.id === d)!, p); },
+    async patchDevice(d, p) { Object.assign(snap.devices.find((x) => x.id === d)!, p); push(); },
     async setProfile(id) { snap.activeProfile = id; },
     audio: async () => structuredClone(audio),
     async setAudio(s) { audio = structuredClone(s); },

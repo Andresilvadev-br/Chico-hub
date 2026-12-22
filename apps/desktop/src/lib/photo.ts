@@ -19,6 +19,12 @@ export function photosOf(d: Pick<Device, "vendor" | "model">): Variant[] {
   return (index.get(`${v}|${norm(d.model)}`) ?? (code ? index.get(`${v}|${norm(code)}`) : undefined))?.variants ?? [];
 }
 
+/** Mesmo arquivo em até 2400 px. Os servidores dos fabricantes nunca ampliam além do original. */
+export function bigger(url: string): string | null {
+  const out = url.replace(/([?&]width=)\d+/, (_, k) => `${k}2400`).replace(/\/w_\d+,c_limit/, "/w_2400,c_limit");
+  return out === url ? null : out;
+}
+
 const ready = new Map<string, Promise<string>>();
 const STORE = "photos-v1";
 

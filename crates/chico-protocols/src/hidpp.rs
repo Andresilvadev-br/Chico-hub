@@ -243,7 +243,7 @@ impl Hidpp {
             };
             let body = r.get(skip..).unwrap_or(&[]);
             raw.extend_from_slice(&body[..body.len() & !1]);
-            if raw.chunks_exact(2).any(|c| c == [0, 0]) {
+            if raw.as_chunks::<2>().0.contains(&[0, 0]) {
                 break;
             }
         }
@@ -298,7 +298,7 @@ impl Hidpp {
 
 /// Sequência de u16; valores com os três bits altos ligados são o passo entre o anterior e o próximo.
 pub fn parse_dpi(raw: &[u8]) -> Vec<u16> {
-    let v: Vec<u16> = raw.chunks_exact(2).map(|c| u16::from_be_bytes([c[0], c[1]])).take_while(|v| *v != 0).collect();
+    let v: Vec<u16> = raw.as_chunks().0.iter().map(|c| u16::from_be_bytes(*c)).take_while(|v| *v != 0).collect();
     let mut out: Vec<u16> = vec![];
     let mut i = 0;
     while i < v.len() {
@@ -489,7 +489,7 @@ impl Driver for Hidpp {
             let mut rates: Vec<u32> =
                 (0..8u32).filter(|i| flags & (1 << i) != 0 && 1000 % (i + 1) == 0).map(|i| 1000 / (i + 1)).collect();
             rates.sort_unstable();
-            let v = 1000u32.checked_div(cur.into()).map_or(Value::Null, Value::from);
+            let v = 1000u32.checked_div(cur).map_or(Value::Null, Value::from);
             let ty = ControlType::Choice { options: rate_choices(&rates) };
             out.push(Control::new("polling_rate", "sensor", tr("Taxa de resposta"), help::RATE, ty, v));
         }

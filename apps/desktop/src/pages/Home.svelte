@@ -55,7 +55,9 @@
   </div>
 
   <div class="scroll" bind:clientWidth={w} bind:clientHeight={h}>
-    {#if !app.devices.length}
+    {#if !app.devices.length && !app.scanned}
+      <div class="empty"><span class="spin"></span><p class="dim">{t("Procurando aparelhos")}</p></div>
+    {:else if !app.devices.length}
       <div class="empty"><h2>{t("Nenhum aparelho detectado")}</h2><p class="dim">{t("Conecte um mouse, teclado, headset ou outro periférico. Ele aparece aqui sozinho.")}</p></div>
     {:else if list}
       <ul class="list">

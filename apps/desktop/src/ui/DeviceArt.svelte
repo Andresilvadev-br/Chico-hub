@@ -17,20 +17,35 @@
 </script>
 
 <script lang="ts">
-  import { photo, photosOf } from "../lib/photo.ts";
-  let { kind, finish, layout = "60", vendor = "", model = "", isPhoto = $bindable(false) }: { kind: Kind; finish: Finish; layout?: string; vendor?: string; model?: string; isPhoto?: boolean } = $props();
+  import { bigger, photo, photosOf } from "../lib/photo.ts";
+  let { kind, finish, layout = "60", vendor = "", model = "", large = false, isPhoto = $bindable(false) }: { kind: Kind; finish: Finish; layout?: string; vendor?: string | null; model?: string | null; /** Busca também a versão de maior resolução. */ large?: boolean; isPhoto?: boolean } = $props();
   const real = $derived.by(() => {
-    const v = photosOf({ vendor, model });
+    const v = photosOf({ vendor: vendor ?? "", model: model ?? "" });
     return v.find((x) => x.color === (finish === "graphite" ? "black" : finish)) ?? v[0];
   });
   let src = $state("");
   let failed = $state(false);
+  /** Só busca a foto de quem está perto de aparecer na tela. */
+  let near = $state(false);
+  function watch(el: HTMLElement) {
+    const io = new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) { near = true; io.disconnect(); } }, { rootMargin: "300px" });
+    io.observe(el);
+    return { destroy: () => io.disconnect() };
+  }
   $effect(() => {
+    if (!near) return;
     const u = real?.url;
     failed = false;
     if (!u) { src = ""; return; }
     let live = true;
-    photo(u, kind === "headset" || kind === "headphones").then((s) => { if (live) src = s; }, () => { if (live) { failed = true; src = ""; } });
+    const holes = kind === "headset" || kind === "headphones";
+    photo(u, holes).then((s) => {
+      if (!live) return;
+      src = s;
+      const hd = large ? bigger(u) : null;
+      // Falhar na versão grande não importa: a normal já está na tela.
+      if (hd) photo(hd, holes).then((s) => { if (live) src = s; }, () => {});
+    }, () => { if (live) { failed = true; src = ""; } });
     return () => { live = false; };
   });
   $effect(() => { isPhoto = !!real && !failed; });
@@ -39,7 +54,7 @@
   const f = $derived(FINISH[finish]);
 </script>
 
-<span class="art">
+<span class="art" use:watch>
   {#if real && !failed}
     {#if src}<img class="photo" {src} alt="" draggable="false" />{/if}
   {:else}

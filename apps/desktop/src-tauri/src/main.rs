@@ -135,7 +135,7 @@ fn main() {
             }
             tray(&h, set.language == "en")?;
             eng.start();
-            if !(hidden || set.start_minimized) {
+            if !(hidden && set.start_minimized) {
                 show(&h);
             }
             update::watch(&h);

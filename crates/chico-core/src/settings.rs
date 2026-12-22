@@ -48,7 +48,7 @@ impl Default for Settings {
             theme: "dark".into(),
             accent: "#2f6bff".into(),
             autostart: false,
-            start_minimized: false,
+            start_minimized: true,
             close_to_tray: true,
             notifications: Notifications::default(),
             motion: 1.0,

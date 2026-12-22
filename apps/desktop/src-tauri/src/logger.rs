@@ -31,5 +31,6 @@ pub fn init(dir: &Path) {
         && log::set_boxed_logger(Box::new(Logger(Mutex::new(f)))).is_ok()
     {
         log::set_max_level(LevelFilter::Info);
+        std::panic::set_hook(Box::new(|p| log::error!(target: "chico", "{p}")));
     }
 }
