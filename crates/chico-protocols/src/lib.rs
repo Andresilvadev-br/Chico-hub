@@ -173,3 +173,32 @@ pub(crate) mod help {
     pub const RIPPLE: &str = tr("Suaviza tremores do sensor em DPI alto. Pode adicionar um leve atraso.");
     pub const SIDETONE: &str = tr("Quanto da sua própria voz você ouve no headset.");
 }
+
+/// Uma leitura sem resposta continua pendente depois do prazo e pertence à thread que a começou; quando essa
+/// thread acaba, a próxima chamada recebe o cancelamento dela. Não é falha do aparelho: basta ler de novo.
+#[cfg(any(windows, test))]
+fn resumed<T, E>(timeout: i32, aborted: impl Fn(&E) -> bool, mut read: impl FnMut(i32) -> std::result::Result<T, E>) -> std::result::Result<T, E> {
+    match read(timeout) {
+        Err(e) if aborted(&e) => read(timeout),
+        r => r,
+    }
+}
+
+#[cfg(test)]
+mod resumed_tests {
+    #[test]
+    fn a_read_cancelled_by_a_finished_thread_is_repeated_once() {
+        let run = |answers: &[Result<usize, u32>]| {
+            let mut n = 0;
+            let r = super::resumed(400, |e| *e == 0x3E3, |_| {
+                n += 1;
+                answers[n - 1]
+            });
+            (r, n)
+        };
+        assert_eq!(run(&[Err(0x3E3), Ok(5)]), (Ok(5), 2));
+        assert_eq!(run(&[Err(0x3E3), Err(0x3E3)]), (Err(0x3E3), 2), "não insiste para sempre");
+        assert_eq!(run(&[Err(0x48F)]), (Err(0x48F), 1), "aparelho retirado não é lido de novo");
+    }
+}
+

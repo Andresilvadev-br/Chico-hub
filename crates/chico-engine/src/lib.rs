@@ -359,6 +359,17 @@ impl Engine {
                 .map(|d| (d.id.clone(), d.connected))
                 .collect()
         };
+        // Mouse que se apresenta sozinho: até dizer o modelo ele não tem ajustes, e pode levar minutos parado.
+        let unnamed: Vec<String> = {
+            let s = self.state.lock();
+            let passive = |d: &&Device| d.connected && s.binds.get(&d.id).is_some_and(|b| chico_protocols::passive(&b.protocol.family));
+            s.devices.iter().filter(passive).map(|d| d.id.clone()).filter(|id| self.store.device_data(id)["told"].is_null()).collect()
+        };
+        for id in unnamed {
+            if self.with(&id, |x| x.info()).is_ok_and(|i| i.name.is_some()) {
+                return self.refresh();
+            }
+        }
         tries.retain(|id, _| missing.iter().any(|m| &m.0 == id));
         for (id, connected) in missing {
             // Quem está ligado e mesmo assim não informa nada não é consultado para sempre.

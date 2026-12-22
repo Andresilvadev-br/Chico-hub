@@ -1,7 +1,7 @@
 //! HIDAPI real. Compilado apenas para Windows.
 use crate::{HidIo, HidOpener};
 use chico_core::model::HidIface;
-use chico_core::{Error, Result};
+use chico_core::{Error, Result, tr};
 use hidapi::{HidApi, HidDevice, HidError};
 use std::ffi::CString;
 use std::sync::Mutex;
@@ -53,8 +53,15 @@ fn err(e: HidError) -> Error {
     if s.contains("0x0000048F") || s.contains("not connected") || s.contains("não está conectado") {
         Error::Disconnected
     } else {
-        Error::Device(s)
+        log::warn!("{s}");
+        let code = s.split("(0x").nth(1).and_then(|c| c.split(')').next()).map(|c| format!(" (0x{c})")).unwrap_or_default();
+        Error::Device(format!("{}{code}", tr("O Windows não conseguiu falar com o aparelho.")))
     }
+}
+
+/// ERROR_OPERATION_ABORTED: o Windows cancela a leitura pendente quando termina a thread que a começou.
+fn aborted(e: &HidError) -> bool {
+    e.to_string().contains("0x000003E3")
 }
 
 impl HidIo for Io {
@@ -62,7 +69,7 @@ impl HidIo for Io {
         self.0.write(data).map(|_| ()).map_err(err)
     }
     fn read(&mut self, buf: &mut [u8], timeout_ms: i32) -> Result<usize> {
-        match self.0.read_timeout(buf, timeout_ms).map_err(err)? {
+        match crate::resumed(timeout_ms, aborted, |t| self.0.read_timeout(buf, t)).map_err(err)? {
             0 => Err(Error::Timeout),
             n => Ok(n),
         }

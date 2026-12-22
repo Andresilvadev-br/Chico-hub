@@ -393,6 +393,22 @@ fn delux_names_itself_and_reports_charge() {
     assert!(h.lock().sent.is_empty());
 }
 
+/// Parado ao abrir o aplicativo, o mouse só se apresenta quando alguém mexe nele.
+#[test]
+fn delux_moved_later_gets_its_controls() {
+    let (o, i, _) = sim::delux(0xFA65);
+    let l = lab(o.clone(), i, "2.4G Wireless Receiver");
+    call(&l, "devices.patch", json!({"device": first(&l)["id"], "patch": {"model": "M900 Pro"}})).unwrap();
+    let mut tries = BTreeMap::new();
+    l.e.wake(&mut tries);
+    assert_eq!(first(&l)["groups"], json!([]));
+    o.push(&[3, 0x3D, 0x40, 1, 64]);
+    l.e.wake(&mut tries);
+    let d = first(&l);
+    assert!(d["groups"].as_array().unwrap().contains(&json!("sensor")), "{d}");
+    assert_eq!(d["battery"]["percent"], 64);
+}
+
 /// O mouse não deixa ler o que tem gravado: a primeira gravação leva tudo, as seguintes só o que mudou.
 #[test]
 fn delux_is_adjusted_and_remembered() {
