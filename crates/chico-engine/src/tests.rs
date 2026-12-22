@@ -1,0 +1,293 @@
+//! O motor inteiro contra um Windows falso e aparelhos simulados byte a byte.
+use super::*;
+use chico_platform::{App, AppAudio, AudioSnapshot, Endpoint, Monitor, Node, RouteSource, Signature};
+use chico_protocols::{HidOpener, sim};
+use std::path::Path;
+
+#[derive(Default)]
+struct World {
+    nodes: Vec<Node>,
+    ifaces: Vec<HidIface>,
+    audio: AudioSnapshot,
+    monitor: Option<Monitor>,
+    foreground: Option<(u32, String)>,
+    running: Vec<String>,
+    apps: Vec<App>,
+    signature: Signature,
+    log: Vec<String>,
+}
+
+struct Fake {
+    w: Mutex<World>,
+    hid: sim::SimOpener,
+}
+
+impl System for Fake {
+    fn nodes(&self) -> Result<Vec<Node>> {
+        Ok(self.w.lock().nodes.clone())
+    }
+    fn ifaces(&self) -> Result<Vec<HidIface>> {
+        Ok(self.w.lock().ifaces.clone())
+    }
+    fn opener(&self) -> &dyn HidOpener {
+        &self.hid
+    }
+    fn apps(&self) -> Result<Vec<App>> {
+        Ok(self.w.lock().apps.clone())
+    }
+    fn running(&self) -> Result<Vec<String>> {
+        Ok(self.w.lock().running.clone())
+    }
+    fn foreground(&self) -> Option<(u32, String)> {
+        self.w.lock().foreground.clone()
+    }
+    fn monitors(&self) -> Result<Vec<Monitor>> {
+        Ok(self.w.lock().monitor.clone().into_iter().collect())
+    }
+    fn set_monitor(&self, _: &str, c: &str, v: u32) -> Result<()> {
+        let mut w = self.w.lock();
+        let m = w.monitor.as_mut().unwrap();
+        *if c == "brightness" { &mut m.brightness } else { &mut m.contrast } = Some((v, 100));
+        Ok(())
+    }
+    fn audio(&self) -> Result<AudioSnapshot> {
+        Ok(self.w.lock().audio.clone())
+    }
+    fn set_endpoint(&self, id: &str, v: Option<u32>, m: Option<bool>) -> Result<()> {
+        self.w.lock().log.push(format!("endpoint {id} {v:?} {m:?}"));
+        Ok(())
+    }
+    fn set_default(&self, id: &str) -> Result<()> {
+        self.w.lock().log.push(format!("default {id}"));
+        Ok(())
+    }
+    fn set_app(&self, p: &[u32], v: Option<u32>, m: Option<bool>) -> Result<()> {
+        self.w.lock().log.push(format!("app {p:?} {v:?} {m:?}"));
+        Ok(())
+    }
+    fn route_app(&self, p: &[u32], o: Option<&str>) -> Result<()> {
+        self.w.lock().log.push(format!("move {p:?} {o:?}"));
+        Ok(())
+    }
+    fn route(&self, f: &RouteSource, o: &str, g: Option<f32>) -> Result<()> {
+        self.w.lock().log.push(format!("route {f:?} {o} {g:?}"));
+        Ok(())
+    }
+    fn verify(&self, _: &Path) -> Result<Signature> {
+        Ok(self.w.lock().signature.clone())
+    }
+}
+
+struct Lab {
+    e: Arc<Engine>,
+    sys: Arc<Fake>,
+    events: Arc<Mutex<Vec<(String, Value)>>>,
+    dir: tempfile::TempDir,
+}
+
+/// Monta os nós PnP correspondentes às interfaces do simulador.
+fn lab(hid: sim::SimOpener, mut ifaces: Vec<HidIface>, name: &str) -> Lab {
+    let (v, p) = (ifaces[0].vid, ifaces[0].pid);
+    let mut nodes = vec![Node { id: format!(r"USB\VID_{v:04X}&PID_{p:04X}\1"), class: "USB".into(), container: Some("c1".into()), bus_name: Some(name.into()), ..Default::default() }];
+    for (n, i) in ifaces.iter_mut().enumerate() {
+        let id = format!(r"HID\VID_{v:04X}&PID_{p:04X}&MI_{n:02}\7&{n}");
+        i.path = format!(r"\\?\{}#{{x}}", id.replace('\\', "#"));
+        nodes.push(Node { id, class: "HIDClass".into(), container: Some("c1".into()), ..Default::default() });
+    }
+    let sys = Arc::new(Fake { w: Mutex::new(World { nodes, ifaces, ..Default::default() }), hid });
+    let events = Arc::new(Mutex::new(vec![]));
+    let ev = events.clone();
+    let dir = tempfile::tempdir().unwrap();
+    let e = Engine::new(sys.clone(), Store::memory(), dir.path().into(), "0.0.0", Box::new(move |k, v| ev.lock().push((k.into(), v))));
+    e.refresh();
+    Lab { e, sys, events, dir }
+}
+
+fn call(l: &Lab, c: &str, a: Value) -> Result<Value> {
+    l.e.call(c, &a)
+}
+fn first(l: &Lab) -> Value {
+    l.e.snapshot()["devices"][0].clone()
+}
+fn value(c: &Value, id: &str) -> Value {
+    c.as_array().unwrap().iter().find(|c| c["id"] == id).unwrap_or_else(|| panic!("sem {id}: {c}"))["value"].clone()
+}
+
+#[test]
+fn mouse_is_read_written_and_restored() {
+    let (o, i, _) = sim::superlight2();
+    let l = lab(o, i, "PRO X SUPERLIGHT 2");
+    let d = first(&l);
+    assert_eq!((d["level"].as_str(), d["identification"].as_str()), (Some("yellow"), Some("device")), "{d}");
+    assert!(d["battery"]["percent"].is_u64());
+    let id = d["id"].clone();
+    let before = call(&l, "devices.controls", json!({"device": id})).unwrap();
+    let old = value(&before, "polling_rate");
+    let rate = |v: Value| json!({"device": id, "values": {"polling_rate": v}});
+    assert_ne!(old, json!(500));
+    let r = call(&l, "devices.apply", rate(json!(500))).unwrap();
+    assert_eq!(value(&r, "polling_rate"), 500);
+    assert!(call(&l, "devices.apply", rate(json!(12345))).is_err());
+    assert!(call(&l, "devices.apply", json!({"device": id, "values": {"inexistente": 1}})).is_err());
+    let r = call(&l, "devices.restore", json!({"device": id})).unwrap();
+    assert_eq!(value(&r, "polling_rate"), old);
+}
+
+#[test]
+fn receiver_children_are_devices() {
+    let (o, i) = sim::lightspeed_receiver();
+    let l = lab(o, i, "USB Receiver");
+    let s = l.e.snapshot();
+    let d = &s["devices"][0];
+    assert_eq!(s["devices"].as_array().unwrap().len(), 1, "{s}");
+    assert_eq!((d["kind"].as_str(), d["connection"].as_str(), d["connected"].as_bool()), (Some("mouse"), Some("wireless"), Some(true)));
+    assert!(!call(&l, "devices.controls", json!({"device": d["id"]})).unwrap().as_array().unwrap().is_empty());
+}
+
+#[test]
+fn profile_captures_and_reapplies() {
+    let (o, i, _) = sim::superlight2();
+    let l = lab(o, i, "PRO X SUPERLIGHT 2");
+    let id = first(&l)["id"].clone();
+    let set = |v: u32| call(&l, "devices.apply", json!({"device": id, "values": {"polling_rate": v}})).unwrap();
+    set(500);
+    let p = call(&l, "profiles.save", json!({"profile": {"name": "Jogo", "enabled": true, "executables": ["cs2.exe"]}})).unwrap();
+    call(&l, "profiles.capture", json!({"id": p})).unwrap();
+    set(1000);
+    call(&l, "profiles.capture", json!({"id": "global"})).unwrap();
+    let rate = || value(&call(&l, "devices.controls", json!({"device": id})).unwrap(), "polling_rate");
+    // Entra no jogo, alterna para fora e fecha.
+    l.sys.w.lock().foreground = Some((7, r"C:\Jogos\cs2.exe".into()));
+    l.sys.w.lock().running = vec!["cs2.exe".into()];
+    l.e.tick();
+    assert_eq!((l.e.snapshot()["activeProfile"].clone(), rate()), (p.clone(), json!(500)));
+    l.sys.w.lock().foreground = Some((8, r"C:\Windows\explorer.exe".into()));
+    l.e.tick();
+    assert_eq!(l.e.snapshot()["activeProfile"], p);
+    l.sys.w.lock().running.clear();
+    l.e.tick();
+    assert_eq!((l.e.snapshot()["activeProfile"].clone(), rate()), (json!("global"), json!(1000)));
+    assert!(call(&l, "profiles.delete", json!({"id": "global"})).is_err());
+}
+
+#[test]
+fn write_only_device_shows_last_written_value() {
+    let (o, i, ..) = sim::pulsefire_dart();
+    let l = lab(o, i, "Pulsefire Dart");
+    let id = first(&l)["id"].clone();
+    let c = call(&l, "devices.controls", json!({"device": id})).unwrap();
+    let r = c.as_array().unwrap().iter().find(|c| c["id"] == "polling_rate").unwrap().clone();
+    assert!(r["value"].is_null() && r["note"].is_string(), "{r}");
+    call(&l, "devices.apply", json!({"device": id, "values": {"polling_rate": 500}})).unwrap();
+    assert_eq!(value(&call(&l, "devices.controls", json!({"device": id})).unwrap(), "polling_rate"), 500);
+}
+
+#[test]
+fn unplugging_notifies_and_empties() {
+    let (o, i, _) = sim::superlight2();
+    let l = lab(o, i, "PRO X SUPERLIGHT 2");
+    call(&l, "settings.set", json!({"patch": {"notifications": {"battery": true, "connection": true, "downloads": true, "profiles": false}}})).unwrap();
+    l.sys.w.lock().nodes.clear();
+    l.e.refresh();
+    assert_eq!(l.e.snapshot()["devices"], json!([]));
+    assert!(l.events.lock().iter().any(|(k, v)| k == "notify" && v["body"] == "Desconectado"));
+}
+
+#[test]
+fn low_battery_warns_once() {
+    let (o, i, _) = sim::superlight2();
+    let l = lab(o, i, "PRO X SUPERLIGHT 2");
+    let put = |p: u8, at: i64| {
+        l.e.state.lock().devices[0].battery =
+            Some(BatteryReading { battery: Battery { percent: Some(p), charging: false, millivolts: None, from_voltage: false }, at, source: "protocol".into() });
+        l.e.after_battery();
+        l.events.lock().iter().filter(|(k, _)| k == "notify").count()
+    };
+    let t = now_ms() + 1;
+    assert_eq!((put(21, t), put(20, t + 1), put(19, t + 2), put(10, t + 3)), (0, 1, 1, 2));
+    let b = call(&l, "battery.overview", json!({})).unwrap();
+    assert_eq!(b[0]["analysis"]["hours_left"], Value::Null, "sem uso observado não há estimativa");
+}
+
+#[test]
+fn monitor_by_ddc() {
+    let (o, i, _) = sim::superlight2();
+    let l = lab(o, i, "x");
+    {
+        let mut w = l.sys.w.lock();
+        w.nodes = vec![Node { id: r"DISPLAY\AOC2402\5&1".into(), class: "Monitor".into(), container: Some("m".into()), bus_name: Some("24G2".into()), ..Default::default() }];
+        w.ifaces.clear();
+        w.monitor = Some(Monitor { instance: r"DISPLAY\AOC2402\5&1".into(), brightness: Some((60, 100)), contrast: None });
+    }
+    l.e.refresh();
+    let d = first(&l);
+    assert_eq!((d["vendor"].as_str(), d["model"].as_str(), d["groups"][0].as_str()), (Some("AOC"), Some("24G2"), Some("screen")));
+    let r = call(&l, "devices.apply", json!({"device": d["id"], "values": {"brightness": 35}})).unwrap();
+    assert_eq!(value(&r, "brightness"), 35);
+}
+
+#[test]
+fn mixer_only_touches_what_changed() {
+    let (o, i, _) = sim::superlight2();
+    let l = lab(o, i, "x");
+    let ep = |id: &str, capture, is_default| Endpoint { id: id.into(), name: id.into(), capture, volume: 50, is_default, ..Default::default() };
+    l.sys.w.lock().audio = AudioSnapshot {
+        endpoints: vec![ep("A", false, true), ep("B", false, false), ep("MIC", true, true)],
+        apps: vec![AppAudio { id: "game.exe".into(), name: "Game".into(), pids: vec![9], volume: 80, muted: false, output: "A".into() }],
+    };
+    let mut s = call(&l, "audio.state", json!({})).unwrap();
+    call(&l, "audio.set", json!({"state": s})).unwrap();
+    assert_eq!(l.sys.w.lock().log, Vec::<String>::new());
+    s["outputs"][1]["isDefault"] = json!(true);
+    s["outputs"][0]["isDefault"] = json!(false);
+    s["sources"][1]["sends"][0]["output"] = json!("B");
+    s["sources"][1]["sends"].as_array_mut().unwrap().push(json!({"output": "A", "volume": 40, "muted": false}));
+    call(&l, "audio.set", json!({"state": s})).unwrap();
+    assert_eq!(l.sys.w.lock().log, ["default B", "move [9] Some(\"B\")", "route Process(9) A Some(0.5)"]);
+    l.sys.w.lock().log.clear();
+    s["outputs"][1]["isDefault"] = json!(false);
+    s["sources"][1]["sends"].as_array_mut().unwrap().pop();
+    s["sources"][1]["sends"][0]["output"] = json!("A");
+    call(&l, "audio.set", json!({"state": s})).unwrap();
+    assert_eq!(l.sys.w.lock().log, ["route Process(9) A None"]);
+}
+
+#[test]
+fn driver_center_reports_installed_and_relevant_software() {
+    let (o, i, _) = sim::superlight2();
+    let l = lab(o, i, "PRO X SUPERLIGHT 2");
+    l.sys.w.lock().apps = vec![App { name: "Logitech G HUB".into(), version: "2020.1.1".into(), ..Default::default() }];
+    l.sys.w.lock().running = vec!["LGHUB_AGENT.EXE".into()];
+    let v = call(&l, "drivers.list", json!({})).unwrap();
+    let g = &v[0];
+    assert_eq!((g["id"].as_str(), g["installed"]["version"].as_str(), g["update"].as_bool(), g["running"].as_bool()), (Some("logitech-ghub"), Some("2020.1.1"), Some(true), Some(true)));
+    assert!(call(&l, "drivers.install", json!({"id": "logitech-ghub"})).is_err(), "instalar sem baixar");
+    assert!(call(&l, "drivers.download", json!({"id": "hyperx-ngenuity"})).is_err(), "sem download verificável");
+    assert_eq!(drivers::compare("10.2.7600.1", "10.2.7700"), std::cmp::Ordering::Less);
+}
+
+#[test]
+fn report_has_no_private_data() {
+    let (o, i, _) = sim::superlight2();
+    let l = lab(o, i, "PRO X SUPERLIGHT 2");
+    let id = first(&l)["id"].clone();
+    call(&l, "devices.patch", json!({"device": id, "patch": {"nickname": "Mouse da sala"}})).unwrap();
+    assert_eq!(first(&l)["nickname"], "Mouse da sala");
+    let r = call(&l, "compat.report", json!({})).unwrap().to_string();
+    assert!(!r.contains("Mouse da sala") && r.contains("polling_rate"));
+    call(&l, "compat.export", json!({})).unwrap();
+    assert_eq!(std::fs::read_dir(l.dir.path().join("exportados")).unwrap().count(), 1);
+    assert!(call(&l, "devices.patch", json!({"device": id, "patch": {"written": {}}})).is_err());
+}
+
+#[test]
+fn backup_round_trip() {
+    let (o, i, _) = sim::superlight2();
+    let l = lab(o, i, "x");
+    call(&l, "settings.set", json!({"patch": {"theme": "light"}})).unwrap();
+    let b = l.e.store.export().unwrap().to_string();
+    call(&l, "settings.set", json!({"patch": {"theme": "dark"}})).unwrap();
+    call(&l, "backup.import", json!({"text": b})).unwrap();
+    assert_eq!(call(&l, "settings.get", json!({})).unwrap()["theme"], "light");
+    assert!(call(&l, "backup.import", json!({"text": "oi"})).is_err());
+}

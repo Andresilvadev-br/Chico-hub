@@ -13,7 +13,7 @@ use windows::Win32::System::Com::StructuredStorage::PropVariantToStringAlloc;
 use windows::Win32::System::Com::*;
 use windows::Win32::System::Variant::VT_BLOB;
 use windows::Win32::System::WinRT::RoGetActivationFactory;
-use windows_core::{GUID, HRESULT, HSTRING, IInspectable, IUnknown, IUnknown_Vtbl, Interface, PCWSTR, interface};
+use windows_core::{GUID, HRESULT, HSTRING, IInspectable, IUnknown, Interface, PCWSTR};
 
 /// Pode ser chamada quantas vezes for preciso em qualquer thread.
 pub fn com() {
@@ -188,21 +188,25 @@ pub fn set_app(pids: &[u32], vol: Option<u32>, muted: Option<bool>) -> Result<()
 }
 
 /// Interface do painel de som do Windows. Não é documentada, mas é a mesma desde o Windows 7.
-#[interface("f8679f50-850a-41cf-9c72-430f290290c8")]
-#[allow(non_snake_case)]
-unsafe trait IPolicyConfig: IUnknown {
-    fn GetMixFormat(&self) -> HRESULT;
-    fn GetDeviceFormat(&self) -> HRESULT;
-    fn ResetDeviceFormat(&self) -> HRESULT;
-    fn SetDeviceFormat(&self) -> HRESULT;
-    fn GetProcessingPeriod(&self) -> HRESULT;
-    fn SetProcessingPeriod(&self) -> HRESULT;
-    fn GetShareMode(&self) -> HRESULT;
-    fn SetShareMode(&self) -> HRESULT;
-    fn GetPropertyValue(&self) -> HRESULT;
-    fn SetPropertyValue(&self) -> HRESULT;
-    fn SetDefaultEndpoint(&self, id: PCWSTR, role: i32) -> HRESULT;
+mod policy {
+    #![allow(non_snake_case)]
+    use windows_core::{HRESULT, IUnknown, IUnknown_Vtbl, PCWSTR, interface};
+    #[interface("f8679f50-850a-41cf-9c72-430f290290c8")]
+    pub unsafe trait IPolicyConfig: IUnknown {
+        pub fn GetMixFormat(&self) -> HRESULT;
+        pub fn GetDeviceFormat(&self) -> HRESULT;
+        pub fn ResetDeviceFormat(&self) -> HRESULT;
+        pub fn SetDeviceFormat(&self) -> HRESULT;
+        pub fn GetProcessingPeriod(&self) -> HRESULT;
+        pub fn SetProcessingPeriod(&self) -> HRESULT;
+        pub fn GetShareMode(&self) -> HRESULT;
+        pub fn SetShareMode(&self) -> HRESULT;
+        pub fn GetPropertyValue(&self) -> HRESULT;
+        pub fn SetPropertyValue(&self) -> HRESULT;
+        pub fn SetDefaultEndpoint(&self, id: PCWSTR, role: i32) -> HRESULT;
+    }
 }
+use policy::IPolicyConfig;
 const POLICY_CONFIG: GUID = GUID::from_u128(0x870af99c_171d_4f9e_af0d_e63df40c2bc9);
 
 pub fn set_default(id: &str) -> Result<()> {

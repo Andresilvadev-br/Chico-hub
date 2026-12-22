@@ -61,6 +61,13 @@ pub fn open(target: &str) -> Result<()> {
     exec(target, None, false).map(|_| ())
 }
 
+pub fn reveal(file: &Path) -> Result<()> {
+    if !file.exists() {
+        return Err(Error::NotFound(tr("o arquivo não existe mais").into()));
+    }
+    exec("explorer.exe", Some(&format!("/select,\"{}\"", file.display())), false).map(|_| ())
+}
+
 pub fn running() -> Result<Vec<String>> {
     let mut out = vec![];
     unsafe {

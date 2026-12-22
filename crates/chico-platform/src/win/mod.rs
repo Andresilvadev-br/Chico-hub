@@ -60,6 +60,9 @@ impl System for Windows {
     fn open(&self, target: &str) -> Result<()> {
         shell::open(target)
     }
+    fn reveal(&self, file: &std::path::Path) -> Result<()> {
+        shell::reveal(file)
+    }
     fn running(&self) -> Result<Vec<String>> {
         shell::running()
     }

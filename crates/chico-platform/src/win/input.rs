@@ -79,7 +79,7 @@ thread_local!(static STATE: RefCell<Option<State>> = const { RefCell::new(None) 
 const KINDS: [(u16, u16); 2] = [(1, 2), (1, 6)];
 
 unsafe fn register(h: HWND, flags: RAWINPUTDEVICE_FLAGS) -> windows_core::Result<()> {
-    let d = KINDS.map(|(usUsagePage, usUsage)| RAWINPUTDEVICE { usUsagePage, usUsage, dwFlags: flags, hwndTarget: h });
+    let d = KINDS.map(|(page, usage)| RAWINPUTDEVICE { usUsagePage: page, usUsage: usage, dwFlags: flags, hwndTarget: h });
     unsafe { RegisterRawInputDevices(&d, size_of::<RAWINPUTDEVICE>() as u32) }
 }
 

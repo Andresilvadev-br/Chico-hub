@@ -60,7 +60,7 @@ pub struct Download {
     pub arch: Vec<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct Protocol {
     pub family: String,

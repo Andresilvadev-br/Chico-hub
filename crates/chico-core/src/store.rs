@@ -140,7 +140,7 @@ impl Store {
         if !v.iter().any(|p| p.id == GLOBAL) {
             v.push(Profile { id: GLOBAL.into(), name: "Global".into(), enabled: true, ..Default::default() });
         }
-        v.sort_by(|a, b| (a.id != GLOBAL, -a.priority, a.name.to_lowercase()).cmp(&(b.id != GLOBAL, -b.priority, b.name.to_lowercase())));
+        v.sort_by_key(|p| (p.id != GLOBAL, -p.priority, p.name.to_lowercase()));
         Ok(v)
     }
     pub fn save_profile(&self, p: &Profile) -> Result<()> {

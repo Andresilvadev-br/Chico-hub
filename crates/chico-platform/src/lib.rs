@@ -149,6 +149,11 @@ pub trait System: Send + Sync {
     fn open(&self, _target: &str) -> Result<()> {
         no()
     }
+    /// Mostra um arquivo na pasta dele.
+    fn reveal(&self, _file: &std::path::Path) -> Result<()> {
+        no()
+    }
+    /// Nomes de executável em execução.
     fn running(&self) -> Result<Vec<String>> {
         Ok(vec![])
     }

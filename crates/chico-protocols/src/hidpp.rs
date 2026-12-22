@@ -489,7 +489,7 @@ impl Driver for Hidpp {
             let mut rates: Vec<u32> =
                 (0..8u32).filter(|i| flags & (1 << i) != 0 && 1000 % (i + 1) == 0).map(|i| 1000 / (i + 1)).collect();
             rates.sort_unstable();
-            let v = if cur > 0 { json!(1000 / cur) } else { Value::Null };
+            let v = 1000u32.checked_div(cur.into()).map_or(Value::Null, Value::from);
             let ty = ControlType::Choice { options: rate_choices(&rates) };
             out.push(Control::new("polling_rate", "sensor", tr("Taxa de resposta"), help::RATE, ty, v));
         }

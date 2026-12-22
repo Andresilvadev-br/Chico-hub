@@ -1,0 +1,131 @@
+name: Windows
+
+on:
+  push:
+    paths-ignore: ["docs/**", "**.md"]
+  workflow_dispatch:
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  verificar:
+    name: Testes e análise
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: apps/desktop/package-lock.json }
+      - uses: Swatinem/rust-cache@v2
+        with: { shared-key: verificar }
+      - run: npm ci
+        working-directory: apps/desktop
+      - run: npm run check
+        working-directory: apps/desktop
+      - run: npm run build
+        working-directory: apps/desktop
+      - name: cargo check
+        run: cargo check --workspace --all-targets --locked
+      - name: cargo test
+        run: cargo test --workspace --locked
+      - name: cargo clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+  instalador:
+    name: Instalador
+    runs-on: windows-latest
+    timeout-minutes: 60
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      signed: ${{ steps.build.outputs.signed }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: apps/desktop/package-lock.json }
+      - uses: Swatinem/rust-cache@v2
+        with: { shared-key: release }
+      - run: npm ci
+        working-directory: apps/desktop
+      - id: v
+        shell: pwsh
+        run: |
+          $v = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages.Where({ $_.name -eq 'chico-hub' })[0].version
+          "version=$v" >> $env:GITHUB_OUTPUT
+      - name: Compilar e empacotar
+        id: build
+        shell: pwsh
+        working-directory: apps/desktop
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+        run: |
+          $extra = @()
+          if ($env:TAURI_SIGNING_PRIVATE_KEY) { "signed=true" >> $env:GITHUB_OUTPUT }
+          else {
+            "::warning::Sem o segredo TAURI_SIGNING_PRIVATE_KEY: instalador gerado, atualização não publicada."
+            '{"bundle":{"createUpdaterArtifacts":false}}' | Set-Content nosign.json
+            $extra = @('--config', 'nosign.json')
+          }
+          npx tauri build --ci @extra
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CHICO-HUB-Windows-x64
+          path: |
+            target/release/bundle/nsis/*
+            target/release/bundle/msi/*
+          if-no-files-found: error
+      - name: Instalar, testar e desinstalar
+        shell: pwsh
+        run: tools/ci/instalar.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: evidencias-windows, path: evidencias, if-no-files-found: ignore }
+
+  atualizacao:
+    name: Atualização de uma versão para outra
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      # Só o caminho da atualização está em prova aqui; sem LTO a segunda compilação leva minutos a menos.
+      CARGO_PROFILE_RELEASE_LTO: "off"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 16
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: apps/desktop/package-lock.json }
+      - uses: Swatinem/rust-cache@v2
+        with: { shared-key: atualizacao }
+      - run: npm ci
+        working-directory: apps/desktop
+      - shell: pwsh
+        run: tools/ci/atualizar.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: evidencias-atualizacao, path: evidencias, if-no-files-found: ignore }
+
+  publicar:
+    name: Publicar versão
+    needs: [verificar, instalador, atualizacao]
+    if: needs.instalador.outputs.signed == 'true' && github.ref_name == github.event.repository.default_branch
+    runs-on: windows-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: CHICO-HUB-Windows-x64, path: pacote }
+      - shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.instalador.outputs.version }}
+        run: tools/ci/publicar.ps1

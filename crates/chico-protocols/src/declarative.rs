@@ -146,9 +146,8 @@ impl Driver for Declarative {
         let mut cache: BTreeMap<String, Vec<u8>> = BTreeMap::new();
         let names: Vec<String> = self.spec.controls.iter().filter_map(|c| c.read.clone()).collect();
         for n in names {
-            if !cache.contains_key(&n) {
-                let r = self.read(&n)?;
-                cache.insert(n, r);
+            if let std::collections::btree_map::Entry::Vacant(e) = cache.entry(n.clone()) {
+                e.insert(self.read(&n)?);
             }
         }
         Ok(self
