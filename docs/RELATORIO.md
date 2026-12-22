@@ -35,7 +35,7 @@ A fluidez **não foi medida em placa de vídeo real**: o ambiente de teste não 
 | Monitor: resolução, taxa, orientação, HDR, tela principal, brilho, contraste, entrada e cor | Implementada e aguardando hardware físico |
 | Áudio: volume por programa, rotas, espectro e picos | Implementada e aguardando hardware físico (o Windows de teste não tem placa de som) |
 | Diagnóstico de mouse, teclado, controle e som | Implementada e aguardando hardware físico |
-| Fotos oficiais | Parcialmente implementada: só dos modelos com foto pública encontrada; os demais mostram um desenho do tipo |
+| Fotos oficiais | Parcialmente implementada: 367 endereços de foto oficial; modelos sem foto mostram um desenho do tipo |
 | Remapear teclas, macros, efeitos gravados e Rapid Trigger | Ainda pendente |
 | Equalizador para qualquer fone e tratamento de microfone | Ainda pendente (exige driver de áudio assinado) |
 | OpenRGB | Ainda pendente |
