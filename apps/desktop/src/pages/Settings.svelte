@@ -1,8 +1,8 @@
 <script lang="ts">
   import { t } from "../lib/i18n.svelte.ts";
+  import { motion, pill } from "../lib/motion.svelte.ts";
   import { app, text } from "../lib/state.svelte.ts";
   import type { Settings } from "../lib/types.ts";
-  import Menu from "../ui/Menu.svelte";
   import Toggle from "../ui/Toggle.svelte";
 
   const s = $derived(app.settings);
@@ -19,6 +19,15 @@
     }
     checking = false;
   }
+  const AMOUNT = [[0, "Desligadas"], [0.6, "Suaves"], [1, "Completas"]] as const;
+  const amount = $derived(s.motion === 0 ? 0 : s.motion < 0.8 ? 0.6 : 1);
+  const LEVEL = [["auto", "Automático"], ["eco", "Econômico"], ["balanced", "Equilibrado"], ["high", "Alto"], ["ultra", "Ultra"]] as const;
+  const ABOUT = {
+    eco: "Agora no Econômico: sem 3D nem reflexos.",
+    balanced: "Agora no Equilibrado: 3D e profundidade, sem partículas.",
+    high: "Agora no Alto: luz que acompanha o cursor e sombras.",
+    ultra: "Agora no Ultra: todos os efeitos na resolução cheia da tela.",
+  };
   type Flag = { [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings];
   const START: [Flag, string, string][] = [
     ["autostart", "Iniciar com o Windows", ""],
@@ -45,10 +54,17 @@
   <div class="scroll cols">
     <article class="card">
       <h2>{t("Aparência")}</h2>
-      <div class="line"><h3>{t("Idioma")}</h3><div class="w"><Menu label={t("Idioma")} value={s.language} options={[{ value: "pt-BR", label: "Português (Brasil)" }, { value: "en", label: "English" }]} onselect={(language) => app.set({ language })} /></div></div>
-      <div class="line"><h3>{t("Tema")}</h3><div class="seg" role="radiogroup" aria-label={t("Tema")}>{#each [["dark", "Escuro"], ["light", "Claro"]] as const as [k, l] (k)}<button role="radio" aria-checked={s.theme === k} onclick={() => app.set({ theme: k })}>{t(l)}</button>{/each}</div></div>
+      <div class="line"><h3>{t("Tema")}</h3><div class="seg" role="radiogroup" aria-label={t("Tema")} use:pill={() => s.theme}>{#each [["dark", "Escuro"], ["light", "Claro"]] as const as [k, l] (k)}<button role="radio" aria-checked={s.theme === k} onclick={() => app.set({ theme: k })}>{t(l)}</button>{/each}</div></div>
       <div class="line"><h3>{t("Cor de destaque")}</h3><div class="sw" role="radiogroup" aria-label={t("Cor de destaque")}>{#each ACCENTS as c (c)}<button role="radio" aria-checked={s.accent === c} aria-label={c} style:background={c} onclick={() => app.set({ accent: c })}></button>{/each}</div></div>
-      {@render flag("Animações", "", s.motion > 0, () => app.set({ motion: s.motion > 0 ? 0 : 1 }))}
+    </article>
+    <article class="card">
+      <h2>{t("Movimento e efeitos")}</h2>
+      <div class="line"><h3>{t("Animações")}</h3><div class="seg" role="radiogroup" aria-label={t("Animações")} use:pill={() => amount}>{#each AMOUNT as [v, l] (v)}<button role="radio" aria-checked={amount === v} onclick={() => app.set({ motion: v })}>{t(l)}</button>{/each}</div></div>
+      <div class="stack"><h3>{t("Qualidade visual")}</h3>
+        <div class="seg" role="radiogroup" aria-label={t("Qualidade visual")} use:pill={() => s.quality}>{#each LEVEL as [v, l] (v)}<button role="radio" aria-checked={s.quality === v} onclick={() => app.set({ quality: v })}>{t(l)}</button>{/each}</div>
+        <p class="dim">{t(ABOUT[motion.level])}</p></div>
+      {@render flag("Abertura ao iniciar", "Três segundos, só na primeira janela. Qualquer clique ou tecla pula.", s.intro, () => app.set({ intro: !s.intro }))}
+      <button class="btn see" disabled={motion.off} onclick={() => (app.intro = true)}>{t("Ver a abertura")}</button>
     </article>
     <article class="card">
       <h2>{t("Atualizações")}</h2>
@@ -80,10 +96,13 @@
   .line { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 38px; }
   .line p { max-width: 52ch; font-size: 14px; }
   .line .seg { flex: none; }
-  .w { width: 220px; }
+  .stack { display: grid; gap: 10px; }
+  .stack p { font-size: 14px; }
+  .see { justify-self: start; }
   .two { display: flex; gap: 8px; flex: none; }
   .sw { display: flex; gap: 11px; }
-  .sw button { width: 26px; height: 26px; border-radius: 50%; }
+  .sw button { width: 26px; height: 26px; border-radius: 50%; transition: transform 0.16s var(--ease); }
+  .sw button:hover { transform: scale(1.14); }
   .sw [aria-checked="true"] { outline: 2px solid var(--text); outline-offset: 2px; }
   @container page (max-width: 532px) { .line { flex-wrap: wrap; } }
 </style>

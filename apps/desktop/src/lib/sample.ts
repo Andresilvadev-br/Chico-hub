@@ -37,8 +37,15 @@ const controls: Record<string, Control[]> = {
     { id: "sleep", group: "power", label: "Desligamento automático", access: "read_write", type: "choice", options: [10, 20, 30].map((v) => ({ value: v, label: `${v} min` })), value: 20, help: "Tempo sem uso até o headset desligar para poupar bateria." },
   ],
   mon: [
+    { id: "mode", group: "screen", label: "Resolução e taxa de atualização", access: "read_write", type: "display_mode", native: [1920, 1080], value: { w: 1920, h: 1080, hz: 60 }, help: "Só aparecem os modos que a placa de vídeo e o monitor aceitam.",
+      sizes: [{ w: 1920, h: 1080, hz: [144, 120, 100, 75, 60] }, { w: 1680, h: 1050, hz: [60] }, { w: 1440, h: 1080, hz: [144, 60] }, { w: 1280, h: 1024, hz: [75, 60] }, { w: 1280, h: 960, hz: [144, 60] }, { w: 1280, h: 720, hz: [120, 60] }, { w: 1024, h: 768, hz: [75, 60] }] },
+    { id: "rotation", group: "screen", label: "Orientação", access: "read_write", type: "choice", options: ["Paisagem", "Retrato", "Paisagem invertida", "Retrato invertido"].map((label, value) => ({ value, label })), value: 0, help: "" },
+    { id: "hdr", group: "screen", label: "HDR", access: "read_write", type: "toggle", value: false, help: "Liga o HDR do Windows nesta tela." },
+    { id: "primary", group: "screen", label: "Tela principal", access: "read", type: "toggle", value: true, help: "Onde ficam a barra de tarefas e os programas recém-abertos." },
     { id: "brightness", group: "screen", label: "Brilho", access: "read_write", type: "range", min: 0, max: 100, step: 1, unit: "%", value: 62, help: "Brilho do próprio monitor, ajustado por DDC/CI." },
     { id: "contrast", group: "screen", label: "Contraste", access: "read_write", type: "range", min: 0, max: 100, step: 1, unit: "%", value: 50, help: "Contraste do próprio monitor, ajustado por DDC/CI." },
+    { id: "preset", group: "screen", label: "Temperatura de cor", access: "read_write", type: "choice", options: [{ value: 1, label: "sRGB" }, { value: 5, label: "6500 K" }, { value: 8, label: "9300 K" }, { value: 11, label: "Usuário 1" }], value: 5, help: "Predefinições de cor do próprio monitor." },
+    { id: "input", group: "screen", label: "Entrada de vídeo", access: "read_write", type: "choice", options: [{ value: 15, label: "DisplayPort" }, { value: 17, label: "HDMI" }, { value: 18, label: "HDMI 2" }], value: 15, help: "Ao trocar, a imagem deste computador sai da tela até você voltar à entrada atual." },
   ],
 };
 
@@ -60,14 +67,14 @@ let audio: AudioState = {
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 controls.kb2 = [
-  { id: "brightness", group: "lighting", label: "Brilho", access: "read_write", type: "range", min: 0, max: 100, step: 1, unit: "%", value: 80, help: "" },
-  { id: "effect", group: "lighting", label: "Efeito", access: "read_write", type: "choice", options: [{ value: 0, label: "Desligado" }, { value: 1, label: "Cor fixa" }, { value: 2, label: "Respiração" }], value: 1, help: "" },
-  { id: "color", group: "lighting", label: "Cor", access: "write", type: "color", value: null, help: "", note: "Este aparelho não informa o valor atual." },
+  { id: "brightness", group: "lighting", label: "Brilho", access: "read_write", type: "range", min: 0, max: 255, step: 1, unit: "", value: 200, help: "Intensidade das luzes do teclado." },
+  { id: "speed", group: "lighting", label: "Velocidade", access: "read_write", type: "range", min: 0, max: 255, step: 1, unit: "", value: 120, help: "Velocidade da animação das luzes." },
+  { id: "color", group: "lighting", label: "Cor", access: "read_write", type: "color", value: "#2f6bff", help: "Cor base usada pelo efeito gravado no teclado." },
 ];
 const prof = (id: string, name: string, p: Partial<Profile> = {}): Profile => ({ id, name, executables: [], priority: 0, enabled: true, devices: {}, audio: null, updated: 0, ...p });
 const settings: Settings = {
   language: "pt-BR", theme: "dark", accent: "#2f6bff", autostart: true, start_minimized: true, close_to_tray: true,
-  notifications: { battery: true, connection: false, downloads: true, profiles: false }, motion: 1, eco: false, battery_alerts: [20, 10], check_updates: true, auto_profiles: true,
+  notifications: { battery: true, connection: false, downloads: true, profiles: false }, motion: 1, intro: true, quality: "auto", eco: false, battery_alerts: [20, 10], check_updates: true, auto_profiles: true,
 };
 const soft = (s: Partial<Software> & Pick<Software, "id" | "name" | "vendor">): Software => ({ kind: "app", page: "https://example.com", notice: null, installed: null, launchable: false, running: false, download: null, update: false, devices: [], transfer: null, ...s });
 const software: Software[] = [
@@ -94,6 +101,10 @@ export function sample(): Api {
   };
   const q = new URLSearchParams(location.search);
   if (q.has("vazio")) snap.devices = [];
+  if (q.has("abertura")) snap.fresh = true;
+  const n = Number(q.get("n"));
+  if (n) snap.devices = n <= devices.length ? devices.slice(0, n) : Array.from({ length: n }, (_, i) => ({ ...devices[i % devices.length]!, id: `d${i}` }));
+  if (q.has("nivel")) Object.assign(settings, { quality: q.get("nivel") });
   const subs = new Map<string, Set<(v: never) => void>>();
   const send = <K extends keyof Events>(k: K, v: Events[K]) => subs.get(k)?.forEach((f) => f(v as never));
   const push = () => send("snapshot", structuredClone(snap));
@@ -103,7 +114,11 @@ export function sample(): Api {
   const inputs = new AbortController();
   const diag = (e: DiagEvent) => send("diag", e);
   const scan: Record<string, number> = { KeyQ: 0x10, KeyW: 0x11, KeyA: 0x1e, KeyS: 0x1f, KeyD: 0x20, Space: 0x39 };
+  let back: ((keep: boolean) => void) | undefined;
+  let timer = 0;
   const run: Record<string, (a: never) => unknown> = {
+    "screen.keep": () => back?.(true),
+    "screen.back": () => back?.(false),
     "settings.set": ({ patch }: { patch: Partial<Settings> }) => { Object.assign(snap.settings, patch); push(); },
     "profiles.activate": ({ id }: { id: string }) => { snap.activeProfile = id; push(); },
     "profiles.save": ({ profile: p }: { profile: Partial<Profile> }) => {
@@ -142,6 +157,17 @@ export function sample(): Api {
       for (const n of ["keydown", "keyup"] as const) addEventListener(n, (e) => { if (scan[e.code]) diag({ type: "key", device: "kb", scan: scan[e.code]!, down: n === "keydown" }); }, o);
     },
   };
+  // Botões de teste: o periférico entra e sai como no Windows.
+  Object.assign(window, {
+    amostra: {
+      ligar: (id: string, on: boolean) => { const d = snap.devices.find((x) => x.id === id); if (d) d.connected = on; push(); },
+      tirar: (id: string) => { snap.devices = snap.devices.filter((d) => d.id !== id); push(); },
+      por: (id: string) => { const d = devices.find((x) => x.id === id); if (d) snap.devices = [...snap.devices, d]; push(); },
+      perfil: (id: string) => { snap.activeProfile = id; push(); },
+      minimizar: (m: boolean) => send("minimized", m),
+      bateria: (id: string, p: number, c: boolean) => { const d = snap.devices.find((x) => x.id === id); if (d) d.battery = bat(p, c); push(); },
+    },
+  });
   return {
     async call<T>(cmd: string, args: object = {}) { return (await run[cmd]?.(args as never)) as T; },
     on(k, f) {
@@ -156,6 +182,13 @@ export function sample(): Api {
     controls: async (d) => structuredClone(controls[d] ?? []),
     async apply(d, values) {
       await wait(350);
+      if ("mode" in values || "rotation" in values) {
+        const old = structuredClone((controls[d] ?? []).filter((c) => c.id === "mode" || c.id === "rotation"));
+        back = (keep) => { clearTimeout(timer); if (!keep) for (const o of old) controls[d]!.find((c) => c.id === o.id)!.value = o.value as never; send("screen", { device: d, seconds: null, kept: keep }); };
+        send("screen", { device: d, seconds: 15 });
+        clearTimeout(timer);
+        timer = window.setTimeout(() => back?.(false), 15_000);
+      }
       for (const c of controls[d] ?? []) if (c.id in values) c.value = values[c.id] as never;
       return structuredClone(controls[d] ?? []);
     },
@@ -179,6 +212,9 @@ export function sample(): Api {
           l[o.id] = o.muted ? [0, 0] : [v * (o.volume / 100), v * 0.93 * (o.volume / 100)];
         }
         f(l);
+        // Sinal de exemplo com a mesma forma do analisador em Rust.
+        const bands = Array.from({ length: 56 }, (_, i) => Math.max(0, 0.72 - i * 0.007 + 0.16 * Math.sin(t * (2 + i * 0.13) + i) + 0.1 * Math.sin(t * 7 + i * 1.7)));
+        send("audio-spectrum", { bands, peak: [Math.min(1, 0.62 + 0.4 * Math.abs(Math.sin(t * 2.1))), 0.55 + 0.3 * Math.abs(Math.sin(t * 2.6))] });
       };
       tick();
       const h = setInterval(tick, 40);

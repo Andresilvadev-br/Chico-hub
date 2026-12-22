@@ -13,6 +13,8 @@ pub struct Settings {
     /// 0 desliga, 1 é o padrão. "Reduzir movimento" do Windows sempre prevalece.
     pub motion: f32,
     pub intro: bool,
+    /// Nível de efeitos: auto, eco, balanced, high ou ultra.
+    pub quality: String,
     pub eco: bool,
     pub battery_alerts: Vec<u8>,
     pub check_updates: bool,
@@ -53,6 +55,7 @@ impl Default for Settings {
             notifications: Notifications::default(),
             motion: 1.0,
             intro: true,
+            quality: "auto".into(),
             eco: false,
             battery_alerts: vec![20, 10],
             check_updates: true,
@@ -71,14 +74,15 @@ impl Settings {
     /// Corrige valores importados ou editados à mão para dentro do que o app aceita.
     pub fn sanitized(mut self) -> Self {
         let d = Settings::default();
-        if !["pt-BR", "en"].contains(&self.language.as_str()) {
-            self.language = d.language;
-        }
+        self.language = d.language;
         if !["dark", "light"].contains(&self.theme.as_str()) {
             self.theme = d.theme;
         }
         if crate::control::Rgb::parse(&self.accent).is_none() {
             self.accent = d.accent;
+        }
+        if !["auto", "eco", "balanced", "high", "ultra"].contains(&self.quality.as_str()) {
+            self.quality = d.quality;
         }
         self.motion = if self.motion.is_finite() { self.motion.clamp(0.0, 1.5) } else { 1.0 };
         self.battery_alerts.retain(|v| [30, 20, 10, 5].contains(v));

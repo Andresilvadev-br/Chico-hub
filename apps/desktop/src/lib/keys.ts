@@ -26,3 +26,29 @@ export const KEYS: { main: K[][]; nav: K[][]; pad: K[][] } = {
     [["0", 0x52, 2], [",", 0x53], null],
   ],
 };
+
+export interface Cap { label: string; scan: number; x: number; y: number; w: number }
+/** Posição de cada tecla, em unidades de tecla, para o formato do aparelho. */
+export function caps(layout: string): { list: Cap[]; w: number; h: number } {
+  const list: Cap[] = [];
+  const small = layout === "60";
+  const part = (rows: K[][], x0: number, width: number) => rows.forEach((row, r) => {
+    if (small && !r) return;
+    const sum = row.reduce((a, k) => a + (k?.[2] ?? 1), 0);
+    // A fileira de função tem vãos: o que sobra vai para depois do Esc e entre os grupos de quatro.
+    const spare = r === 0 && row.length > 4 ? (width - sum + 1) / 3 : 0;
+    let x = x0;
+    row.forEach((k, i) => {
+      if (!k) { if (r !== 0 || row.length <= 4) x += 1; else x += spare; return; }
+      const first = small && r === 1 && i === 0;
+      const w = Math.round((k[2] ?? 1) * 100) / 100;
+      list.push({ label: first ? "Esc" : k[0], scan: first ? 0x01 : k[1], x, y: small ? r - 1 : r === 0 ? 0 : r + 0.25, w });
+      x += w;
+      if (r === 0 && (i === 5 || i === 9)) x += spare;
+    });
+  });
+  part(KEYS.main, 0, 15);
+  if (layout !== "60") part(KEYS.nav, 15.35, 3);
+  if (layout === "full") part(KEYS.pad, 18.7, 4);
+  return { list, w: Math.max(...list.map((k) => k.x + k.w)), h: Math.max(...list.map((k) => k.y)) + 1 };
+}

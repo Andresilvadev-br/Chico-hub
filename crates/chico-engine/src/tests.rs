@@ -1,6 +1,6 @@
 //! O motor inteiro contra um Windows falso e aparelhos simulados byte a byte.
 use super::*;
-use chico_platform::{App, AppAudio, AudioSnapshot, Endpoint, Monitor, Node, RouteSource, Signature};
+use chico_platform::{Mode, Screen, ScreenChange, Vcp, App, AppAudio, AudioSnapshot, Endpoint, Monitor, Node, RouteSource, Signature};
 use chico_protocols::{HidOpener, sim};
 use std::path::Path;
 
@@ -41,8 +41,26 @@ impl System for Fake {
     fn foreground(&self) -> Option<(u32, String)> {
         self.w.lock().foreground.clone()
     }
-    fn monitors(&self) -> Result<Vec<Monitor>> {
+    fn monitors(&self, _: bool) -> Result<Vec<Monitor>> {
         Ok(self.w.lock().monitor.clone().into_iter().collect())
+    }
+    fn set_screen(&self, _: &str, x: ScreenChange) -> Result<()> {
+        let mut w = self.w.lock();
+        w.log.push(format!("{x:?}"));
+        let s = w.monitor.as_mut().unwrap().screen.as_mut().unwrap();
+        match x {
+            ScreenChange::Mode { mode, rotation, .. } => {
+                // Como no Windows: em pé, a lista de modos vem com largura e altura trocadas.
+                if (s.rotation ^ rotation) & 1 == 1 {
+                    s.modes.iter_mut().for_each(|m| std::mem::swap(&mut m.w, &mut m.h));
+                }
+                assert!(s.modes.contains(&mode), "{mode:?} fora da lista");
+                (s.mode, s.rotation) = (mode, rotation);
+            }
+            ScreenChange::Hdr(on) => s.hdr = Some(on),
+            ScreenChange::Primary => s.primary = true,
+        }
+        Ok(())
     }
     fn set_monitor(&self, _: &str, c: &str, v: u32) -> Result<()> {
         let mut w = self.w.lock();
@@ -220,7 +238,7 @@ fn monitor_by_ddc() {
         let mut w = l.sys.w.lock();
         w.nodes = vec![Node { id: r"DISPLAY\AOC2402\5&1".into(), class: "Monitor".into(), container: Some("m".into()), bus_name: Some("24G2".into()), ..Default::default() }];
         w.ifaces.clear();
-        w.monitor = Some(Monitor { instance: r"DISPLAY\AOC2402\5&1".into(), brightness: Some((60, 100)), contrast: None });
+        w.monitor = Some(Monitor { instance: r"DISPLAY\AOC2402\5&1".into(), brightness: Some((60, 100)), contrast: None, vcp: vec![], screen: None });
     }
     l.e.refresh();
     let d = first(&l);
@@ -295,4 +313,55 @@ fn backup_round_trip() {
     call(&l, "backup.import", json!({"text": b})).unwrap();
     assert_eq!(call(&l, "settings.get", json!({})).unwrap()["theme"], "light");
     assert!(call(&l, "backup.import", json!({"text": "oi"})).is_err());
+}
+
+#[test]
+fn screen_mode_waits_for_confirmation() {
+    let (o, i, _) = sim::superlight2();
+    let l = lab(o, i, "x");
+    let m = |w, h, hz| Mode { w, h, hz };
+    {
+        let mut w = l.sys.w.lock();
+        w.nodes = vec![Node { id: r"DISPLAY\AOC2402\5&1".into(), class: "Monitor".into(), container: Some("m".into()), bus_name: Some("24G2".into()), ..Default::default() }];
+        w.ifaces.clear();
+        w.monitor = Some(Monitor {
+            instance: r"DISPLAY\AOC2402\5&1".into(),
+            brightness: Some((60, 100)),
+            contrast: None,
+            vcp: vec![Vcp { code: 0x60, current: 0x0f, max: 0, values: vec![0x0f, 0x11, 0xf1] }, Vcp { code: 0x14, current: 5, max: 0, values: vec![5] }],
+            screen: Some(Screen { mode: m(1920, 1080, 60), modes: vec![m(1920, 1080, 144), m(1920, 1080, 60), m(1280, 720, 60)], rotation: 0, hdr: Some(false), primary: true, total: 1, native: Some((1920, 1080)) }),
+        });
+    }
+    l.e.refresh();
+    let id = first(&l)["id"].clone();
+    let apply = |v: Value| call(&l, "devices.apply", json!({"device": id, "values": v}));
+    let now = || l.sys.w.lock().monitor.as_ref().unwrap().screen.clone().map(|s| (s.mode, s.rotation)).unwrap();
+    let c = call(&l, "devices.controls", json!({"device": id})).unwrap();
+    let find = |k: &str| c.as_array().unwrap().iter().find(|x| x["id"] == k).cloned();
+    assert_eq!(find("input").unwrap()["options"].as_array().unwrap().len(), 2, "valor próprio do fabricante não ganha nome inventado");
+    assert!(find("preset").is_none() && find("primary").is_none(), "sem escolha não há ajuste");
+
+    // Combinação que a tela não declarou nunca chega ao Windows.
+    assert!(apply(json!({"mode": {"w": 1280, "h": 720, "hz": 144}})).is_err());
+    assert!(l.sys.w.lock().log.is_empty());
+
+    let fast = json!({"mode": {"w": 1920, "h": 1080, "hz": 144}});
+    let r = apply(fast.clone()).unwrap();
+    assert_eq!(value(&r, "mode")["hz"], 144);
+    assert!(l.sys.w.lock().log[0].contains("save: false"), "sem confirmação nada é gravado");
+    call(&l, "screen.back", json!({})).unwrap();
+    assert_eq!(now(), (m(1920, 1080, 60), 0));
+
+    // Duas tentativas seguidas voltam ao último modo confirmado; girar troca largura e altura.
+    apply(fast.clone()).unwrap();
+    apply(json!({"rotation": 1})).unwrap();
+    assert_eq!(now(), (m(1080, 1920, 144), 1));
+    call(&l, "screen.back", json!({})).unwrap();
+    assert_eq!(now(), (m(1920, 1080, 60), 0));
+
+    apply(fast).unwrap();
+    call(&l, "screen.keep", json!({})).unwrap();
+    call(&l, "screen.back", json!({})).unwrap();
+    assert_eq!(now(), (m(1920, 1080, 144), 0), "confirmado não volta");
+    assert!(l.sys.w.lock().log.last().unwrap().contains("save: true"));
 }

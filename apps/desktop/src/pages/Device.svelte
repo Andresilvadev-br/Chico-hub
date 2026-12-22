@@ -1,13 +1,14 @@
 <script lang="ts">
-  import { animate, stagger } from "@ultra-motion-x/web";
   import { t } from "../lib/i18n.svelte.ts";
   import { go } from "../lib/nav.ts";
   import { photosOf } from "../lib/photo.ts";
   import { app, text, title } from "../lib/state.svelte.ts";
   import type { Device, Finish, Group } from "../lib/types.ts";
   import Controls from "../ui/Controls.svelte";
-  import DeviceArt, { FINISH } from "../ui/DeviceArt.svelte";
+  import { FINISH } from "../ui/DeviceArt.svelte";
   import Icon from "../ui/Icon.svelte";
+  import Stage from "../ui/Stage.svelte";
+  import VirtualKeyboard from "../ui/VirtualKeyboard.svelte";
   import Menu from "../ui/Menu.svelte";
   import Status from "../ui/Status.svelte";
 
@@ -33,16 +34,21 @@
     ["Número de série", device.serial],
     ["Driver", [device.driver.provider?.startsWith("(") ? null : device.driver.provider, device.driver.version].filter(Boolean).join(" ") || null],
   ] as [string, string | null][]).filter((f) => f[1]));
-  const enter = (panel: HTMLElement) => void animate([...panel.querySelectorAll(".sec")], { opacity: [0, 1], x: [24, 0] }, { spring: "standard", stagger: stagger(45) });
+  let seen = $state<Group>();
+  let panel: Controls;
+  /** Cores do teclado em edição, para a prévia acompanhar antes de aplicar. */
+  let draft = $state<Record<string, unknown>>({});
+  const light = $derived(typeof draft.color === "string" ? { color: draft.color, brightness: Number(draft.brightness ?? 255) / 255, speed: Number(draft.speed ?? 100) / 255 } : undefined);
+  const pick = (g: Group) => (g === "audio" ? go({ name: "audio" }) : panel.goto(g));
 </script>
 
 <section class:wide={device.kind === "keyboard" || device.kind === "monitor"}>
-  <div class="stage">
+  <div class="show">
     <div class="top">
       <button class="btn icon" aria-label={t("Voltar")} title={t("Voltar")} onclick={() => go({ name: "home" })}><Icon name="back" /></button>
-      <div><h1>{title(device)}</h1><p class="dim">{device.vendor}</p></div>
+      <div><p class="dim">{device.vendor}</p><h1>{title(device)}</h1></div>
     </div>
-    <span class="pic" data-umx-id={`art-${device.id}`}><DeviceArt kind={device.kind} finish={device.finish} layout={device.layout} vendor={device.vendor} model={device.model} large bind:isPhoto /></span>
+    <Stage {device} active={seen} onpick={pick} bind:isPhoto />
     <div class="foot">
       <Status {device} />
       {#if swatches.length > 1}
@@ -56,7 +62,10 @@
     </div>
   </div>
 
-  <Controls {device} {group} onready={enter}>
+  <Controls bind:this={panel} {device} {group} onsee={(g) => (seen = g)} watch={(d) => (draft = d)}>
+    {#snippet top()}
+      {#if device.kind === "keyboard" && device.layout}<div class="sec"><h2>{t("Teclado virtual")}</h2><VirtualKeyboard {device} {light} /></div>{/if}
+    {/snippet}
     {#snippet extra()}
       {#if device.candidates.length}
         <div class="sec"><div class="q"><h2>{t("Qual é o seu modelo?")}</h2><p class="dim">{t("Estes modelos usam a mesma identificação USB. Confirme para liberar os ajustes certos.")}</p></div>
@@ -76,10 +85,10 @@
 <style>
   section { display: grid; grid-template-columns: minmax(300px, 0.72fr) minmax(0, 1fr); gap: var(--gap); height: 100%; }
   section.wide { grid-template-columns: minmax(360px, 1.05fr) minmax(0, 1fr); }
-  .stage { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 16px; min-height: 0; padding: clamp(16px, 1.500vw, 28px); border-radius: var(--r); background: radial-gradient(80% 55% at 50% 52%, var(--tile-lit), var(--tile)); }
+  /* Sem moldura: a peça fica solta na luz da sala. */
+  .show { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 10px; min-height: 0; min-width: 0; }
   .top { display: flex; align-items: center; gap: 14px; min-width: 0; }
-  h1 { font-size: clamp(20px, 1.700vw, 32px); line-height: 1.15; }
-  .pic { min-height: 0; filter: drop-shadow(0 26px 26px rgb(0 0 0 / 0.42)); }
+  h1 { font-size: clamp(22px, 2.300vw, 46px); line-height: 1.06; font-stretch: 118%; }
   .foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
   .credit { width: 100%; font-size: 13px; }
   .sw { display: flex; gap: 9px; }

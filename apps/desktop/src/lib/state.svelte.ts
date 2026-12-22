@@ -1,7 +1,7 @@
-import { configureEngine } from "@ultra-motion-x/web";
 import { type Api, connect } from "./api.ts";
-import { setLocale, t } from "./i18n.svelte.ts";
-import type { AudioState, Device, Group, Profile, Settings, Snapshot, Update } from "./types.ts";
+import { t } from "./i18n.svelte.ts";
+import { motion } from "./motion.svelte.ts";
+import type { AudioState, Device, Group, Profile, Settings, Snapshot, Software, Update } from "./types.ts";
 
 export type PageName = "home" | "drivers" | "audio" | "lighting" | "battery" | "diag" | "profiles" | "compat" | "settings";
 export type Page = { name: PageName } | { name: "device"; id: string; group?: Group };
@@ -21,6 +21,15 @@ class App {
   audioError = $state("");
   update = $state<Update | null>(null);
   progress = $state<{ received: number; total: number | null } | null>(null);
+  /** Programas dos fabricantes; `null` até a primeira leitura. */
+  software = $state<Software[] | null>(null);
+  softwareError = $state("");
+  /** Abertura em exibição: as telas esperam para entrar. */
+  intro = $state(false);
+  /** Troca de tela esperando confirmação. */
+  trial = $state<{ device: string; seconds: number; at: number } | null>(null);
+  /** Muda quando a tela volta sozinha, para a página reler os ajustes. */
+  screens = $state(0);
   toast = $state<{ text: string; bad: boolean } | null>(null);
 
   async start() {
@@ -30,9 +39,31 @@ class App {
     this.api.on("error", (e) => this.say(e.message, true));
     this.api.on("update", (u) => (this.update = u));
     this.api.on("update-progress", (p) => (this.progress = p));
-    this.take(await this.api.snapshot());
+    this.api.on("screen", (s) => {
+      if (s.seconds) this.trial = { device: s.device, seconds: s.seconds, at: Date.now() };
+      else {
+        this.trial = null;
+        if (s.kept) this.say("Configuração de tela mantida");
+        else this.screens++;
+      }
+    });
+    this.api.on("minimized", (m) => motion.sleep(m || document.hidden));
+    this.api.on("drivers", (l) => (this.software = l));
+    this.api.on("transfer", ({ id, transfer }) => { const s = this.software?.find((x) => x.id === id); if (s) s.transfer = transfer; });
+    const s = await this.api.snapshot();
+    this.take(s);
+    this.intro = !!s.fresh && s.settings.intro && !motion.off;
     this.ready = true;
     void this.loadAudio();
+    void this.loadSoftware();
+  }
+  async loadSoftware() {
+    try {
+      this.software = await this.api.call<Software[]>("drivers.list");
+      this.softwareError = "";
+    } catch (e) {
+      this.softwareError = t(text(e));
+    }
   }
   take(s: Snapshot) {
     this.devices = s.devices;
@@ -45,9 +76,7 @@ class App {
     root.dataset.theme = s.settings.theme;
     root.style.setProperty("--accent", s.settings.accent);
     root.style.setProperty("--on-accent", light(s.settings.accent) ? "#10131a" : "#fff");
-    configureEngine({ reducedMotion: s.settings.motion === 0 ? "always" : "user", powerAware: true });
-    root.classList.toggle("still", s.settings.motion === 0);
-    setLocale(s.settings.language);
+    motion.configure(s.settings.quality, s.settings.motion);
   }
   async loadAudio() {
     if (this.#save) return;

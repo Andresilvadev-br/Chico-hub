@@ -8,6 +8,8 @@ use std::collections::HashMap;
 pub mod download;
 pub mod edid;
 pub mod rate;
+pub mod mccs;
+pub mod spectrum;
 #[cfg(windows)]
 pub mod win;
 
@@ -49,6 +51,46 @@ pub struct Signature {
     pub error: Option<String>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct Mode {
+    pub w: u32,
+    pub h: u32,
+    pub hz: u32,
+}
+
+/// Como o Windows usa a tela agora.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Screen {
+    pub mode: Mode,
+    /// Só os modos que a placa de vídeo e o monitor aceitam.
+    pub modes: Vec<Mode>,
+    /// Quartos de volta: 0 paisagem, 1 retrato, 2 e 3 invertidos.
+    pub rotation: u32,
+    /// `None` quando a tela não tem HDR.
+    pub hdr: Option<bool>,
+    pub primary: bool,
+    /// Quantas telas estão ligadas.
+    pub total: usize,
+    pub native: Option<(u32, u32)>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ScreenChange {
+    /// `save` falso vale até reiniciar: o Windows não grava um modo ainda não confirmado.
+    Mode { mode: Mode, rotation: u32, save: bool },
+    Hdr(bool),
+    Primary,
+}
+
+/// Ajuste extra declarado pelo próprio monitor.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Vcp {
+    pub code: u8,
+    pub current: u32,
+    pub max: u32,
+    pub values: Vec<u8>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Monitor {
     /// Instância PnP, para ligar ao nó `DISPLAY\…`.
@@ -56,6 +98,8 @@ pub struct Monitor {
     /// (atual, máximo). `None` quando o monitor não responde por DDC/CI.
     pub brightness: Option<(u32, u32)>,
     pub contrast: Option<(u32, u32)>,
+    pub vcp: Vec<Vcp>,
+    pub screen: Option<Screen>,
 }
 
 // Áudio -------------------------------------------------------------------------------------------
@@ -161,10 +205,14 @@ pub trait System: Send + Sync {
     fn foreground(&self) -> Option<(u32, String)> {
         None
     }
-    fn monitors(&self) -> Result<Vec<Monitor>> {
+    /// `full` também pergunta ao monitor o que ele aceita, o que leva um ou dois segundos na primeira vez.
+    fn monitors(&self, _full: bool) -> Result<Vec<Monitor>> {
         Ok(vec![])
     }
     fn set_monitor(&self, _instance: &str, _control: &str, _value: u32) -> Result<()> {
+        no()
+    }
+    fn set_screen(&self, _instance: &str, _change: ScreenChange) -> Result<()> {
         no()
     }
     fn audio(&self) -> Result<AudioSnapshot> {
@@ -193,6 +241,10 @@ pub trait System: Send + Sync {
     }
     fn levels(&self) -> Result<Levels> {
         Ok(Levels::new())
+    }
+    /// Envia o espectro da saída padrão enquanto `on` for verdadeiro. Bloqueia a thread que chama.
+    fn spectrum(&self, _on: &std::sync::atomic::AtomicBool, _sink: &dyn Fn(spectrum::Spectrum)) -> Result<()> {
+        no()
     }
     fn input_test(&self, _on: Option<Box<dyn Fn(InputEvent) + Send>>) -> Result<()> {
         no()

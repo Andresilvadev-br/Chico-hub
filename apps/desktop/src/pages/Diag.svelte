@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { t } from "../lib/i18n.svelte.ts";
   import { KEYS } from "../lib/keys.ts";
+  import { loop, pill, rise } from "../lib/motion.svelte.ts";
   import { app, text, title } from "../lib/state.svelte.ts";
   import type { DiagEvent } from "../lib/types.ts";
   import Icon from "../ui/Icon.svelte";
@@ -51,16 +52,19 @@
     // Durante o teste as teclas não acionam a interface (Tab, espaço, F5).
     const block = (e: KeyboardEvent) => { if (tab === "keyboard" && !e.ctrlKey) e.preventDefault(); };
     window.addEventListener("keydown", block, true);
-    let raf = 0;
-    const poll = () => {
-      raf = requestAnimationFrame(poll);
-      if (tab !== "pad") return;
+    return () => { off(); window.removeEventListener("keydown", block, true); void app.api.call("diag.input", { on: false }).catch(() => {}); void ctx?.close(); };
+  });
+
+  // O navegador não avisa quando um analógico se move: só há leitura por quadro com esta aba aberta.
+  $effect(() => {
+    if (tab !== "pad") return;
+    return loop(() => {
       const now = navigator.getGamepads().filter((g) => !!g).map((g) => ({ index: g.index, id: g.id, buttons: g.buttons.map((b) => b.value), axes: [...g.axes] }));
       if (JSON.stringify(now) !== JSON.stringify(pads)) pads = now;
-    };
-    poll();
-    return () => { off(); cancelAnimationFrame(raf); window.removeEventListener("keydown", block, true); void app.api.call("diag.input", { on: false }).catch(() => {}); void ctx?.close(); };
+    });
   });
+  let first = true;
+  const enter = (el: HTMLElement) => { if (!first) rise(el.querySelectorAll(".card, .empty"), { y: 12, d: 0.28 }); first = false; };
 
   let ctx: AudioContext | undefined;
   let playing = $state("");
@@ -83,10 +87,10 @@
 
 <section class="page">
   <header><h1>{t("Diagnóstico")}</h1>
-    <div class="seg" role="tablist">{#each TABS as [k, l] (k)}<button role="tab" aria-selected={tab === k} aria-checked={tab === k} onclick={() => { tab = k; clear(); }}>{t(l)}</button>{/each}</div>
+    <div class="seg" role="tablist" use:pill={() => tab}>{#each TABS as [k, l] (k)}<button role="tab" aria-selected={tab === k} aria-checked={tab === k} onclick={() => { tab = k; clear(); }}>{t(l)}</button>{/each}</div>
     {#if tab === "mouse" || tab === "keyboard"}<button class="btn quiet" onclick={clear}>{t("Recomeçar")}</button>{/if}
   </header>
-  <div class="scroll">
+  {#key tab}<div class="scroll" use:enter>
     {#if error}<div class="empty"><h2>{error}</h2></div>
     {:else if tab === "mouse"}
       <div class="two">
@@ -128,7 +132,7 @@
         <div class="tones">{#each [["left", "Esquerdo"], ["both", "Os dois lados"], ["right", "Direito"]] as const as [k, l] (k)}<button class="btn" class:primary={playing === k} disabled={!output} onclick={() => tone(k)}><Icon name="speaker" size={18} />{t(l)}</button>{/each}</div>
       </article>
     {/if}
-  </div>
+  </div>{/key}
 </section>
 
 <style>

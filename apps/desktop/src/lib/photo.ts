@@ -26,6 +26,31 @@ export function bigger(url: string): string | null {
 }
 
 const ready = new Map<string, Promise<string>>();
+/** Endereços já resolvidos: trocar de tela mostra a imagem no mesmo quadro, sem piscar. */
+const done = new Map<string, string>();
+export const cached = (url: string) => done.get(url);
+
+const tones = new Map<string, string>();
+/** Cor que domina a foto, usada na luz ambiente. Aparelho preto ou branco fica com a luz neutra. */
+export function learnTone(url: string, img: HTMLImageElement) {
+  if (tones.has(url) || !img.naturalWidth) return;
+  const c = new OffscreenCanvas(28, 28).getContext("2d", { willReadFrequently: true })!;
+  c.drawImage(img, 0, 0, 28, 28);
+  const p = c.getImageData(0, 0, 28, 28).data;
+  let [r, g, b, w, n] = [0, 0, 0, 0, 0];
+  for (let i = 0; i < p.length; i += 4) {
+    if (p[i + 3]! < 128) continue;
+    const s = Math.max(p[i]!, p[i + 1]!, p[i + 2]!) - Math.min(p[i]!, p[i + 1]!, p[i + 2]!);
+    n++;
+    w += s; r += p[i]! * s; g += p[i + 1]! * s; b += p[i + 2]! * s;
+  }
+  tones.set(url, n && w / n > 26 ? `rgb(${Math.round(r / w)} ${Math.round(g / w)} ${Math.round(b / w)})` : "");
+}
+export function toneOf(d?: Pick<Device, "vendor" | "model" | "finish">): string | undefined {
+  const v = d ? photosOf(d) : [];
+  return tones.get((v.find((x) => x.color === d!.finish) ?? v[0])?.url ?? "") || undefined;
+}
+
 const STORE = "photos-v1";
 
 /** Endereço local da foto já recortada. Rejeita se a foto não puder ser obtida. `holes`: há vãos vazados (headsets). */
@@ -34,7 +59,7 @@ export function photo(url: string, holes = false): Promise<string> {
   if (!p) {
     p = load(url, holes).then(URL.createObjectURL);
     ready.set(url, p);
-    p.catch(() => ready.delete(url));
+    p.then((s) => done.set(url, s), () => ready.delete(url));
   }
   return p;
 }

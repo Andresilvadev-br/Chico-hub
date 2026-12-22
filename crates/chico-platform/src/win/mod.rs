@@ -11,6 +11,7 @@ mod monitor;
 mod pnp;
 mod route;
 mod shell;
+mod spectrum;
 mod trust;
 mod watch;
 
@@ -70,8 +71,11 @@ impl System for Windows {
     fn foreground(&self) -> Option<(u32, String)> {
         shell::foreground()
     }
-    fn monitors(&self) -> Result<Vec<Monitor>> {
-        Ok(monitor::list())
+    fn monitors(&self, full: bool) -> Result<Vec<Monitor>> {
+        Ok(monitor::list(full))
+    }
+    fn set_screen(&self, instance: &str, change: crate::ScreenChange) -> Result<()> {
+        monitor::set_screen(instance, change)
     }
     fn set_monitor(&self, instance: &str, control: &str, value: u32) -> Result<()> {
         monitor::set(instance, control, value)
@@ -99,6 +103,9 @@ impl System for Windows {
     }
     fn levels(&self) -> Result<Levels> {
         audio::levels()
+    }
+    fn spectrum(&self, on: &std::sync::atomic::AtomicBool, sink: &dyn Fn(crate::spectrum::Spectrum)) -> Result<()> {
+        spectrum::run(on, sink)
     }
     fn input_test(&self, on: Option<Box<dyn Fn(InputEvent) + Send>>) -> Result<()> {
         // A sessão anterior termina antes de a nova registrar os mesmos aparelhos.

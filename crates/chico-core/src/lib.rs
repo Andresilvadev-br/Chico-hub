@@ -11,7 +11,7 @@ pub mod store;
 
 pub use error::{Error, Result};
 
-/// Marca um texto visível ao usuário. `tools/i18n-check` coleta estas chamadas e exige tradução.
+/// Marca um texto visível ao usuário, sempre em português do Brasil.
 #[inline]
 pub const fn tr(s: &'static str) -> &'static str {
     s

@@ -54,11 +54,10 @@ pub fn show(app: &AppHandle) {
     }
 }
 
-fn tray(app: &AppHandle, english: bool) -> tauri::Result<()> {
-    let text = |pt: &'static str, en: &'static str| if english { en } else { pt };
-    let open = MenuItem::with_id(app, "open", text("Abrir CHICO HUB", "Open CHICO HUB"), true, None::<&str>)?;
-    let update = MenuItem::with_id(app, "update", text("Procurar atualização", "Check for updates"), true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", text("Sair", "Quit"), true, None::<&str>)?;
+fn tray(app: &AppHandle) -> tauri::Result<()> {
+    let open = MenuItem::with_id(app, "open", "Abrir CHICO HUB", true, None::<&str>)?;
+    let update = MenuItem::with_id(app, "update", "Procurar atualização", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Sair", true, None::<&str>)?;
     TrayIconBuilder::with_id("main")
         .icon(app.default_window_icon().cloned().expect("ícone embutido"))
         .tooltip("CHICO HUB")
@@ -97,6 +96,10 @@ fn main() {
         .manage(update::Pending::default())
         .invoke_handler(tauri::generate_handler![call, update::update_check, update::update_install])
         .on_window_event(|w, e| {
+            // O WebView2 continua desenhando com a janela minimizada; a interface precisa saber para parar.
+            if let WindowEvent::Resized(_) = e {
+                let _ = w.emit("minimized", w.is_minimized().unwrap_or(false));
+            }
             // Fechar encerra o aplicativo quando o usuário desligou a bandeja.
             if let WindowEvent::Destroyed = e {
                 let app = w.app_handle();
@@ -133,7 +136,7 @@ fn main() {
                 update::unattended(&h);
                 return Ok(());
             }
-            tray(&h, set.language == "en")?;
+            tray(&h)?;
             eng.start();
             if !(hidden && set.start_minimized) {
                 show(&h);

@@ -38,9 +38,18 @@ pub enum ControlType {
     /// Lista de estágios de DPI. `xy` habilita eixos independentes.
     DpiStages { min: u16, max: u16, step: u16, max_stages: u8, min_stages: u8, xy: bool, colors: bool },
     Color,
+    /// Resolução com as taxas que cada uma aceita. O valor é `{w, h, hz}`.
+    DisplayMode { sizes: Vec<Size>, native: Option<[u32; 2]> },
     /// Remapeamento: cada alvo recebe uma das ações.
     Keymap { rows: u8, cols: u8, layers: u8 },
     Buttons { buttons: Vec<Choice>, actions: Vec<Choice> },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Size {
+    pub w: u32,
+    pub h: u32,
+    pub hz: Vec<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -163,6 +172,12 @@ impl Control {
             ControlType::Color => {
                 if v.as_str().and_then(Rgb::parse).is_none() {
                     return bad("cor inválida, use #RRGGBB".into());
+                }
+            }
+            ControlType::DisplayMode { sizes, .. } => {
+                let n = |k: &str| v[k].as_u64().unwrap_or(0) as u32;
+                if !sizes.iter().any(|s| s.w == n("w") && s.h == n("h") && s.hz.contains(&n("hz"))) {
+                    return bad(tr("esta tela não aceita essa combinação de resolução e taxa").into());
                 }
             }
             ControlType::DpiStages { min, max, step, max_stages, min_stages, xy, .. } => {

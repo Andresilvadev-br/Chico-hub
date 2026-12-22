@@ -1,13 +1,13 @@
 //! Motor do CHICO HUB: estado, tarefas de fundo e os comandos que a interface pode chamar.
 use chico_core::battery::{self, Sample};
 use chico_core::catalog::{Catalog, Protocol, level};
-use chico_core::control::{Access, Control, ControlType};
+use chico_core::control::{Access, Choice, Control, ControlType, Size};
 use chico_core::model::*;
 use chico_core::profile::{self, GLOBAL, Profile, Running};
 use chico_core::settings::Settings;
 use chico_core::store::Store;
 use chico_core::{Error, Result, now_ms, tr};
-use chico_platform::{Change, InputEvent, System};
+use chico_platform::{Change, InputEvent, Mode, ScreenChange, System, mccs};
 use chico_protocols::{Driver, RECEIVER_FAMILY, hidpp};
 use parking_lot::Mutex;
 use serde::de::DeserializeOwned;
@@ -56,7 +56,10 @@ pub struct Engine {
     refreshing: Mutex<()>,
     transfers: drivers::Transfers,
     sends: Mutex<audio::Sends>,
-    metering: Arc<AtomicBool>,
+    /// Leitura de som em andamento; cada uma tem a própria chave para nunca haver duas.
+    metering: Mutex<Option<Arc<AtomicBool>>>,
+    opened: AtomicBool,
+    trial: Mutex<Option<Trial>>,
     changed_at: AtomicI64,
     pending: AtomicBool,
     generation: AtomicU64,
@@ -81,6 +84,8 @@ impl Engine {
             transfers: Default::default(),
             sends: Default::default(),
             metering: Default::default(),
+            opened: Default::default(),
+            trial: Default::default(),
             changed_at: AtomicI64::new(0),
             pending: AtomicBool::new(false),
             generation: AtomicU64::new(0),
@@ -162,7 +167,7 @@ impl Engine {
             }
         };
         let found = group::group(&nodes, &ifaces, &self.catalog);
-        let monitors = self.sys.monitors().unwrap_or_default();
+        let monitors = self.sys.monitors(false).unwrap_or_default();
 
         let mut list: Vec<(Device, Option<Bind>, Option<u8>)> = vec![];
         for f in found {
@@ -359,7 +364,7 @@ impl Engine {
                 d.level = CompatLevel::Yellow;
             }
         }
-        if d.kind == DeviceKind::Monitor && controls.is_empty() {
+        if d.kind == DeviceKind::Monitor && !controls.iter().any(|c| c.id == "brightness") {
             d.note = Some(tr("Este monitor não respondeu por DDC/CI. Confira se a opção DDC/CI está ligada no menu do próprio monitor.").into());
         }
         remember(&mut controls, &data["written"]);
@@ -413,7 +418,7 @@ impl Engine {
     fn controls(&self, id: &str) -> Result<Vec<Control>> {
         let d = self.device(id)?;
         let mut c = if d.kind == DeviceKind::Monitor {
-            let all = self.sys.monitors()?;
+            let all = self.sys.monitors(true)?;
             all.iter().find(|m| d.instance_ids.iter().any(|i| i.eq_ignore_ascii_case(&m.instance))).map(monitor_controls).unwrap_or_default()
         } else if self.state.lock().binds.contains_key(id) {
             self.with(id, |x| x.controls())?
@@ -427,6 +432,11 @@ impl Engine {
 
     /// Guarda os valores atuais, valida tudo antes de gravar qualquer coisa, grava e relê.
     fn apply(&self, id: &str, values: &Map<String, Value>) -> Result<Vec<Control>> {
+        self.write(id, values, true)
+    }
+
+    /// `save` falso deixa a troca de modo de tela só na memória do Windows, à espera de confirmação.
+    fn write(&self, id: &str, values: &Map<String, Value>, save: bool) -> Result<Vec<Control>> {
         let d = self.device(id)?;
         let before = self.controls(id)?;
         let mut plan = vec![];
@@ -443,7 +453,7 @@ impl Engine {
         self.store.log("backup", id, Value::Object(backup))?;
         for (c, v) in &plan {
             let r = if d.kind == DeviceKind::Monitor {
-                self.sys.set_monitor(&d.instance_ids[0], &c.id, v.as_u64().unwrap_or(0) as u32)
+                self.set_monitor(&d.instance_ids[0], &before, &plan, &c.id, v, save)
             } else {
                 self.with(id, |x| x.set(&c.id, v))
             };
@@ -464,6 +474,80 @@ impl Engine {
         }
         self.changed();
         Ok(after)
+    }
+
+    fn set_monitor(&self, instance: &str, before: &[Control], plan: &[(&Control, &Value)], id: &str, v: &Value, save: bool) -> Result<()> {
+        let pick = |k: &str| plan.iter().find(|(c, _)| c.id == k).map(|(_, v)| (*v).clone()).or_else(|| before.iter().find(|c| c.id == k).map(|c| c.value.clone()));
+        match id {
+            // Modo e orientação formam um pedido só; quem vem junto não repete.
+            "rotation" if plan.iter().any(|(c, _)| c.id == "mode") => Ok(()),
+            "mode" | "rotation" => {
+                let old = before.iter().find(|c| c.id == "rotation").and_then(|c| c.value.as_u64()).unwrap_or(0);
+                let rotation = pick("rotation").and_then(|v| v.as_u64()).unwrap_or(0);
+                let mut mode: Mode = serde_json::from_value(pick("mode").unwrap_or_default())?;
+                if (old ^ rotation) & 1 == 1 {
+                    std::mem::swap(&mut mode.w, &mut mode.h);
+                }
+                self.sys.set_screen(instance, ScreenChange::Mode { mode, rotation: rotation as u32, save })
+            }
+            "hdr" => self.sys.set_screen(instance, ScreenChange::Hdr(v == true)),
+            "primary" if v == true => self.sys.set_screen(instance, ScreenChange::Primary),
+            "primary" => Err(Error::unsupported(tr("para trocar, torne a outra tela a principal"))),
+            _ => self.sys.set_monitor(instance, id, v.as_u64().unwrap_or(0) as u32),
+        }
+    }
+
+    /// Mudança pedida pelo usuário. Um modo de tela novo volta sozinho se ninguém confirmar:
+    /// quem ficou sem imagem não precisa enxergar nada para recuperar a tela.
+    fn apply_by_hand(self: &Arc<Self>, id: &str, values: &Map<String, Value>) -> Result<Vec<Control>> {
+        if !values.contains_key("mode") && !values.contains_key("rotation") {
+            return self.apply(id, values);
+        }
+        let old: Map<String, Value> = self.controls(id)?.into_iter().filter(|c| c.id == "mode" || c.id == "rotation").map(|c| (c.id, c.value)).collect();
+        // Uma segunda tentativa antes de confirmar ainda volta para o último modo confirmado.
+        let safe = self.trial.lock().take().filter(|t| t.device == id).map_or(old, |t| t.safe);
+        let ticket = now_ms();
+        *self.trial.lock() = Some(Trial { device: id.into(), safe, ticket });
+        let r = self.write(id, values, false);
+        if r.is_err() {
+            let _ = self.settle(ticket, false);
+            return r;
+        }
+        (self.emit)("screen", json!({"device": id, "seconds": TRIAL_SECS}));
+        let e = self.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_secs(TRIAL_SECS));
+            if let Err(x) = e.settle(ticket, false) {
+                log::warn!("tela: {x}");
+            }
+        });
+        r
+    }
+
+    /// Encerra a espera: grava o modo atual ou volta ao anterior. Bilhete antigo não faz nada.
+    fn settle(&self, ticket: i64, keep: bool) -> Result<()> {
+        let Some(t) = self.trial.lock().take_if(|t| ticket == 0 || t.ticket == ticket) else { return Ok(()) };
+        let r = if keep {
+            let now: Map<String, Value> = self.controls(&t.device)?.into_iter().filter(|c| c.id == "mode" || c.id == "rotation").map(|c| (c.id, c.value)).collect();
+            self.write(&t.device, &now, true)
+        } else {
+            self.back(&t)
+        };
+        (self.emit)("screen", json!({"device": t.device, "seconds": Value::Null, "kept": keep}));
+        r.map(|_| ())
+    }
+
+    /// O modo guardado vale para a orientação guardada: volta primeiro a orientação, depois o modo.
+    fn back(&self, t: &Trial) -> Result<Vec<Control>> {
+        let mut now = self.controls(&t.device)?;
+        if let Some(c) = now.iter().find(|c| c.id == "rotation" && !same(&c.value, &t.safe["rotation"])) {
+            self.write(&t.device, &Map::from_iter([(c.id.clone(), t.safe["rotation"].clone())]), true)?;
+            now = self.controls(&t.device)?;
+        }
+        if now.iter().any(|c| c.id == "mode" && same(&c.value, &t.safe["mode"])) {
+            return Ok(now);
+        }
+        self.write(&t.device, &Map::from_iter([("mode".to_string(), t.safe["mode"].clone())]), true)
     }
 
     fn restore(&self, id: &str) -> Result<Vec<Control>> {
@@ -634,7 +718,8 @@ impl Engine {
                 .get(&d.id)
                 .into_iter()
                 .flatten()
-                .filter(|c| matches!(c.access, Access::ReadWrite | Access::Write) && !c.value.is_null())
+                // Entrada de vídeo e tela principal não são ajuste de perfil: trocá-las sozinho tiraria a imagem do lugar.
+                .filter(|c| matches!(c.access, Access::ReadWrite | Access::Write) && !c.value.is_null() && c.id != "input" && c.id != "primary")
                 .map(|c| (c.id.clone(), c.value.clone()))
                 .collect();
             if !v.is_empty() {
@@ -698,13 +783,26 @@ impl Engine {
     pub fn call(self: &Arc<Self>, cmd: &str, a: &Value) -> Result<Value> {
         let id = || arg::<String>(a, "device");
         Ok(match cmd {
-            "app.snapshot" => self.snapshot(),
+            "app.snapshot" => {
+                let mut v = self.snapshot();
+                // Só a primeira janela do processo mostra a abertura; voltar da bandeja é imediato.
+                v["fresh"] = json!(!self.opened.swap(true, Relaxed));
+                v
+            }
             "devices.refresh" => {
                 self.refresh();
                 self.snapshot()
             }
             "devices.controls" => json!(self.controls(&id()?)?),
-            "devices.apply" => json!(self.apply(&id()?, &arg(a, "values")?)?),
+            "devices.apply" => json!(self.apply_by_hand(&id()?, &arg(a, "values")?)?),
+            "screen.keep" => {
+                self.settle(0, true)?;
+                Value::Null
+            }
+            "screen.back" => {
+                self.settle(0, false)?;
+                Value::Null
+            }
             "devices.restore" => json!(self.restore(&id()?)?),
             "devices.defaults" => {
                 let id = id()?;
@@ -870,19 +968,64 @@ fn same(a: &Value, b: &Value) -> bool {
     }
 }
 
+/// Segundos para confirmar um modo de tela novo, como no próprio Windows.
+const TRIAL_SECS: u64 = 15;
+
+struct Trial {
+    device: String,
+    safe: Map<String, Value>,
+    ticket: i64,
+}
+
 fn monitor_controls(m: &chico_platform::Monitor) -> Vec<Control> {
-    let one = |id: &str, label: &str, help: &str, v: Option<(u32, u32)>| {
-        let (cur, max) = v?;
-        let ty = ControlType::Range { min: 0, max: max as i64, step: 1, unit: if max == 100 { "%" } else { "" }.into() };
-        Some(Control::new(id, "screen", label, help, ty, json!(cur)))
-    };
-    [
-        one("brightness", tr("Brilho"), tr("Brilho do próprio monitor, ajustado por DDC/CI."), m.brightness),
-        one("contrast", tr("Contraste"), tr("Contraste do próprio monitor, ajustado por DDC/CI."), m.contrast),
-    ]
-    .into_iter()
-    .flatten()
-    .collect()
+    let new = |id: &str, label: &str, help: &str, ty: ControlType, v: Value| Control::new(id, "screen", label, help, ty, v);
+    let mut out = vec![];
+    if let Some(s) = &m.screen {
+        let mut sizes: Vec<Size> = vec![];
+        for x in &s.modes {
+            match sizes.iter_mut().find(|z| z.w == x.w && z.h == x.h) {
+                Some(z) => z.hz.push(x.hz),
+                None => sizes.push(Size { w: x.w, h: x.h, hz: vec![x.hz] }),
+            }
+        }
+        // O modo nativo vem do monitor em pé de fábrica; girado, largura e altura trocam.
+        let native = s.native.map(|(w, h)| if s.rotation & 1 == 1 { [h, w] } else { [w, h] });
+        out.push(new("mode", tr("Resolução e taxa de atualização"), tr("Só aparecem os modos que a placa de vídeo e o monitor aceitam."), ControlType::DisplayMode { sizes, native }, json!(s.mode)));
+        let turn = [tr("Paisagem"), tr("Retrato"), tr("Paisagem invertida"), tr("Retrato invertido")];
+        out.push(new("rotation", tr("Orientação"), "", ControlType::Choice { options: turn.iter().enumerate().map(|(i, l)| Choice::new(i, *l)).collect() }, json!(s.rotation)));
+        if let Some(on) = s.hdr {
+            out.push(new("hdr", tr("HDR"), tr("Liga o HDR do Windows nesta tela."), ControlType::Toggle, json!(on)));
+        }
+        if s.total > 1 {
+            let c = new("primary", tr("Tela principal"), tr("Onde ficam a barra de tarefas e os programas recém-abertos."), ControlType::Toggle, json!(s.primary));
+            out.push(if s.primary { c.access(Access::Read) } else { c });
+        }
+    }
+    let range = |max: u32| ControlType::Range { min: 0, max: max as i64, step: 1, unit: if max == 100 { "%" } else { "" }.into() };
+    for (id, label, help, v) in [
+        ("brightness", tr("Brilho"), tr("Brilho do próprio monitor, ajustado por DDC/CI."), m.brightness),
+        ("contrast", tr("Contraste"), tr("Contraste do próprio monitor, ajustado por DDC/CI."), m.contrast),
+    ] {
+        if let Some((cur, max)) = v {
+            out.push(new(id, label, help, range(max), json!(cur)));
+        }
+    }
+    for v in &m.vcp {
+        let options = || v.values.iter().filter_map(|x| mccs::name(v.code, *x).map(|n| Choice::new(*x, tr(n)))).collect::<Vec<_>>();
+        // Alguns monitores mandam lixo no byte alto; o valor é um byte só.
+        let cur = v.current & 0xff;
+        let c = match v.code {
+            mccs::PRESET => new("preset", tr("Temperatura de cor"), tr("Predefinições de cor do próprio monitor."), ControlType::Choice { options: options() }, json!(cur)),
+            mccs::INPUT => new("input", tr("Entrada de vídeo"), tr("Ao trocar, a imagem deste computador sai da tela até você voltar à entrada atual."), ControlType::Choice { options: options() }, json!(cur)),
+            mccs::VOLUME if v.max > 0 => new("volume", tr("Volume do monitor"), tr("Volume dos alto-falantes ou da saída de fone do monitor."), range(v.max), json!(v.current)),
+            mccs::SHARPNESS if v.max > 0 => new("sharpness", tr("Nitidez"), "", range(v.max), json!(v.current)),
+            _ => continue,
+        };
+        if !matches!(&c.ty, ControlType::Choice { options } if options.len() < 2) {
+            out.push(c);
+        }
+    }
+    out
 }
 
 fn keyboard_layout(model: &str) -> &'static str {

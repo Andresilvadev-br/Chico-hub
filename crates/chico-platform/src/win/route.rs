@@ -64,7 +64,7 @@ impl Drop for Routes {
     }
 }
 
-fn wave() -> WAVEFORMATEX {
+pub(super) fn wave() -> WAVEFORMATEX {
     const IEEE_FLOAT: u16 = 3;
     WAVEFORMATEX {
         wFormatTag: IEEE_FLOAT,

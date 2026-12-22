@@ -17,13 +17,14 @@
 </script>
 
 <script lang="ts">
-  import { bigger, photo, photosOf } from "../lib/photo.ts";
+  import { bigger, cached, learnTone, photo, photosOf } from "../lib/photo.ts";
   let { kind, finish, layout = "60", vendor = "", model = "", large = false, isPhoto = $bindable(false) }: { kind: Kind; finish: Finish; layout?: string; vendor?: string | null; model?: string | null; /** Busca também a versão de maior resolução. */ large?: boolean; isPhoto?: boolean } = $props();
   const real = $derived.by(() => {
     const v = photosOf({ vendor: vendor ?? "", model: model ?? "" });
     return v.find((x) => x.color === (finish === "graphite" ? "black" : finish)) ?? v[0];
   });
-  let src = $state("");
+  const first = () => { const u = real?.url; return u ? ((large && cached(bigger(u) ?? "")) || cached(u) || "") : ""; };
+  let src = $state(first());
   let failed = $state(false);
   /** Só busca a foto de quem está perto de aparecer na tela. */
   let near = $state(false);
@@ -36,15 +37,23 @@
     if (!near) return;
     const u = real?.url;
     failed = false;
-    if (!u) { src = ""; return; }
+    src = first();
+    if (!u) return;
     let live = true;
     const holes = kind === "headset" || kind === "headphones";
-    photo(u, holes).then((s) => {
-      if (!live) return;
-      src = s;
+    // A versão grande só entra depois de decodificada, no lugar da que já está na tela.
+    const show = async (s: string) => {
+      if (!live || src === s) return;
+      const i = new Image();
+      i.src = s;
+      await i.decode().catch(() => {});
+      if (live) src = s;
+    };
+    photo(u, holes).then(async (s) => {
+      if (!src) await show(s);
       const hd = large ? bigger(u) : null;
       // Falhar na versão grande não importa: a normal já está na tela.
-      if (hd) photo(hd, holes).then((s) => { if (live) src = s; }, () => {});
+      if (hd) await photo(hd, holes).then(show, () => {});
     }, () => { if (live) { failed = true; src = ""; } });
     return () => { live = false; };
   });
@@ -56,7 +65,7 @@
 
 <span class="art" use:watch>
   {#if real && !failed}
-    {#if src}<img class="photo" {src} alt="" draggable="false" />{/if}
+    {#if src}<img class="photo" {src} alt="" draggable="false" onload={(e) => learnTone(real!.url, e.currentTarget as HTMLImageElement)} />{:else}<span class="wait" style:mask-image={`url("${url("mask")}")`}></span>{/if}
   {:else}
   <img src={url(["graphite", "black", "default"].includes(finish) ? "dark" : "light")} alt="" draggable="false" />
   {#if f.tint}
@@ -69,7 +78,9 @@
   .art { position: relative; display: grid; isolation: isolate; width: 100%; height: 100%; min-height: 0; }
   img, .tint { grid-area: 1 / 1; width: 100%; height: 100%; min-height: 0; min-width: 0; }
   img { object-fit: contain; }
-  .photo { animation: in 0.25s ease-out; }
-  @keyframes in { from { opacity: 0; } }
+  /* Silhueta do tipo de aparelho enquanto a foto do modelo chega. */
+  .wait { grid-area: 1 / 1; width: 100%; height: 100%; background: linear-gradient(180deg, var(--text), transparent 130%); mask-size: contain; mask-position: center; mask-repeat: no-repeat; opacity: 0.07; animation: wait 1.4s ease-in-out infinite alternate; }
+  @keyframes wait { to { opacity: 0.14; } }
+  :global(.still) .wait { animation: none; }
   .tint { mix-blend-mode: multiply; mask-size: contain; mask-position: center; mask-repeat: no-repeat; }
 </style>

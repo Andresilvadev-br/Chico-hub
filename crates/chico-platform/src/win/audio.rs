@@ -268,6 +268,11 @@ struct Meters {
 thread_local!(static METERS: RefCell<Option<Meters>> = const { RefCell::new(None) });
 
 /// Pico por canal desde a última leitura. A lista de sessões é refeita a cada dois segundos.
+pub fn default_output() -> Result<String> {
+    let d = unsafe { enumerator()?.GetDefaultAudioEndpoint(eRender, eConsole) }.map_err(err)?;
+    id_of(&d).map_err(err)
+}
+
 pub fn levels() -> Result<Levels> {
     METERS.with(|m| {
         let mut m = m.borrow_mut();

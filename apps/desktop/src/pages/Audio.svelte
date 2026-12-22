@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { animate, stagger } from "@ultra-motion-x/web";
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { t } from "../lib/i18n.svelte.ts";
+  import { D, draw, gsap, motion, play, stop } from "../lib/motion.svelte.ts";
   import { app } from "../lib/state.svelte.ts";
   import type { Levels, Send, Source } from "../lib/types.ts";
+  import Analyzer from "../ui/Analyzer.svelte";
   import AppIcon from "../ui/AppIcon.svelte";
   import DeviceArt from "../ui/DeviceArt.svelte";
   import Icon from "../ui/Icon.svelte";
@@ -19,6 +20,9 @@
 
   let open = $state<Record<string, boolean>>({});
   let board: HTMLElement;
+  let high = $state(innerHeight);
+  /** Janela baixa guarda o espaço para o mixer. */
+  const tall = $derived(high >= 640);
   let svg: SVGSVGElement;
   let drag = $state<{ key: string; x: number; y: number; over: string | null } | null>(null);
 
@@ -70,17 +74,26 @@
     measure();
   });
 
+  // Janela minimizada: o Rust para de medir o som.
+  $effect(() => { if (!motion.asleep) return app.api.onLevels(levels); });
   onMount(() => {
     const ro = new ResizeObserver(measure);
     ro.observe(board);
     for (const el of board.children) ro.observe(el);
-    const off = app.api.onLevels(levels);
     // Programas que começam ou param de tocar não geram aviso do Windows.
-    const again = setInterval(() => { if (!drag && !board.contains(document.activeElement?.closest("input[type=range]:active") ?? null)) void app.loadAudio(); }, 3000);
+    const again = setInterval(() => { if (!motion.asleep && !drag && !board.contains(document.activeElement?.closest("input[type=range]:active") ?? null)) void app.loadAudio(); }, 3000);
     void app.loadAudio();
-    animate([...board.querySelectorAll(".strip")], { opacity: [0, 1], x: [-20, 0] }, { spring: "standard", stagger: stagger(35), onUpdate: measure }).then(measure);
-    animate([...board.querySelectorAll(".out")], { opacity: [0, 1], x: [20, 0] }, { spring: "standard", stagger: stagger(45), onUpdate: measure }).then(measure);
-    return () => { ro.disconnect(); off(); clearInterval(again); };
+    // Os cartões entram dos lados; os cabos só são medidos e ligados quando tudo parou.
+    if (!motion.off) {
+      gsap.set(svg, { opacity: 0 });
+      play("audio-in", (tl) => tl
+        .fromTo(board.querySelectorAll(".strip"), { opacity: 0, x: motion.px(-26) }, { opacity: 1, x: 0, duration: D.page, stagger: 0.035, clearProps: "transform,opacity" }, 0)
+        .fromTo(board.querySelectorAll(".out"), { opacity: 0, x: motion.px(26) }, { opacity: 1, x: 0, duration: D.page, stagger: 0.05, clearProps: "transform,opacity" }, 0.04), 0, () => {
+        measure();
+        void tick().then(() => { gsap.set(svg, { opacity: 1 }); draw(svg.querySelectorAll(".wire"), { d: 0.6 }); });
+      });
+    }
+    return () => { stop("audio-in"); ro.disconnect(); clearInterval(again); };
   });
 
   function route(s: Source, n: Send, to: string) {
@@ -133,11 +146,13 @@
   <button class="port" data-port={`${s.id}>${n.output}`} style:--c={color(n.output)} title={t("Arraste até uma saída para mudar a rota")} tabindex="-1" aria-hidden="true" onpointerdown={(e) => grab(e, s, n)}></button>
 {/snippet}
 
+<svelte:window bind:innerHeight={high} />
 <section>
   <h1>{t("Áudio")}</h1>
   <div class="scroll">
     {#if app.audioError}<div class="empty"><h2>{t("O Windows não informou o áudio")}</h2><p class="dim">{app.audioError}</p><button class="btn" onclick={() => app.loadAudio()}>{t("Tentar de novo")}</button></div>
     {:else if !a.outputs.length && !a.sources.length}<div class="empty"><h2>{t("Nenhum dispositivo de áudio ativo")}</h2><p class="dim">{t("Conecte um fone, caixa de som ou microfone.")}</p></div>{/if}
+    {#if tall && a.outputs.length}<Analyzer output={a.outputs.find((o) => o.isDefault)?.name ?? ""} />{/if}
     <div class="board" class:gone={!a.outputs.length && !a.sources.length} bind:this={board}>
       <svg bind:this={svg} width={size.w} height={size.h} aria-hidden="true">
         {#each wires as w (w.key)}
@@ -207,12 +222,12 @@
 
 <style>
   section { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100%; }
-  h1 { font-size: clamp(22px, 1.800vw, 32px); line-height: 38px; padding-bottom: 10px; }
+  h1 { font-size: clamp(24px, 2vw, 38px); line-height: 1.15; padding-bottom: 10px; }
   h2 { font-size: 14px; font-stretch: 100%; font-weight: 580; letter-spacing: 0; color: var(--dim); margin: 6px 0 -2px; }
   h2:not(:first-child) { margin-top: 14px; }
   h3 { font-size: 17px; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-  .scroll { overflow: hidden auto; min-height: 0; scrollbar-gutter: stable; }
-  .board { position: relative; display: grid; grid-template-columns: minmax(360px, 1fr) clamp(90px, 15vw, 420px) minmax(340px, 1.050fr); align-items: start; min-height: 100%; }
+  .scroll { overflow: hidden auto; min-height: 0; scrollbar-gutter: stable; display: grid; align-content: start; gap: 12px; border-radius: var(--r); }
+  .board { position: relative; display: grid; grid-template-columns: minmax(360px, 1fr) clamp(90px, 15vw, 420px) minmax(340px, 1.050fr); align-items: start; }
   .gone { display: none; }
   svg { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
   path { fill: none; stroke-linecap: round; }
@@ -223,11 +238,11 @@
   .left { grid-column: 1; display: grid; gap: 10px; }
   .right { grid-column: 3; display: grid; gap: 10px; position: sticky; top: 0; }
 
-  .strip { position: relative; border-radius: var(--r); background: var(--tile); padding: 14px 22px 14px 14px; }
-  .strip.exp { background: var(--raised); }
+  .strip { position: relative; border-radius: var(--r); background: var(--surface); box-shadow: var(--metal); padding: 14px 22px 14px 14px; }
+  .strip.exp { box-shadow: var(--metal), var(--shadow); }
   .head { display: flex; align-items: center; gap: 12px; }
   .who { flex: 1; min-width: 0; display: grid; gap: 9px; }
-  .mute { border-color: transparent; background: none; color: var(--dim); }
+  .mute { box-shadow: none; background: none; color: var(--dim); }
   .mute:hover { color: var(--text); }
   .mute.cut { color: var(--bad); }
   .cut :global(.badge), .cut h3, .cut .pic, .mut :global(.slider) { opacity: 0.5; }
@@ -249,8 +264,8 @@
   .more:hover { color: var(--text); }
   .none { padding: 12px 0 0 54px; }
 
-  .out { position: relative; display: grid; grid-template-columns: clamp(96px, 10vw, 190px) minmax(0, 1fr); align-items: center; gap: clamp(12px, 1.500vw, 26px); min-height: clamp(150px, 21vh, 250px); padding: 16px 16px 16px 24px; border-radius: var(--r); background: radial-gradient(42% 75% at 20% 50%, var(--tile-lit), var(--tile)); transition: box-shadow 0.15s; }
-  .out.over { box-shadow: 0 0 0 2px var(--c); }
+  .out { position: relative; display: grid; grid-template-columns: clamp(96px, 10vw, 190px) minmax(0, 1fr); align-items: center; gap: clamp(12px, 1.500vw, 26px); min-height: clamp(150px, 21vh, 250px); padding: 16px 16px 16px 24px; border-radius: var(--r); background: radial-gradient(42% 75% at 20% 50%, color-mix(in srgb, var(--tile-lit) 80%, transparent), transparent), var(--surface); box-shadow: var(--metal); transition: box-shadow 0.15s; }
+  .out.over { box-shadow: 0 0 0 2px var(--c), 0 0 34px -4px var(--c); }
   .in { position: absolute; left: -6px; top: 50%; width: 12px; height: 12px; margin-top: -6px; border-radius: 50%; background: var(--c); z-index: 2; }
   .pic { height: clamp(100px, 16vh, 200px); }
   .info { display: grid; gap: 8px; min-width: 0; }

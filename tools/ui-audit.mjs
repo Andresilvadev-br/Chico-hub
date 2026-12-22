@@ -1,11 +1,12 @@
 // Percorre todas as telas e estados em 8 resoluções × 5 escalas e procura corte, sobreposição e rolagem horizontal.
-// Uso: node tools/ui-audit.mjs <pasta das imagens> [filtro], com `npm run dev` aberto em apps/desktop.
+// Uso: node tools/ui-audit.mjs <pasta das imagens> [filtro] [parte/total], com `npm run dev` aberto em apps/desktop.
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 const require = createRequire(new URL("../apps/desktop/package.json", import.meta.url));
 const load = () => { try { return createRequire("/")("playwright"); } catch { return require("playwright-core"); } };
 const { chromium } = load();
-const [out = "auditoria", only = ""] = process.argv.slice(2);
+const [out = "auditoria", only = "", shard = "0/1"] = process.argv.slice(2);
+const [mine, parts] = shard.split("/").map(Number);
 mkdirSync(out, { recursive: true });
 const RES = [[1280, 720], [1366, 768], [1440, 900], [1600, 900], [1920, 1080], [2560, 1440], [3440, 1440], [3840, 2160]];
 const SCALE = [1, 1.25, 1.5, 1.75, 2];
@@ -95,20 +96,25 @@ async function run([W, H], scale) {
   await step("fabricantes", async () => { await p.click("nav [data-page=drivers]"); await p.click("main .more"); await look("drivers-todos", 200); });
   await step("aparelho", async () => { await p.click("nav [data-page=home]"); await p.waitForTimeout(600); await p.click('article .hit[aria-label*="SUPERLIGHT"]'); await look("aparelho", 1000); });
   await step("aplicar", async () => { await p.click("main .seg button >> nth=1"); await look("aparelho-alterado", 200); });
+  await step("monitor", async () => {
+    await p.click("nav [data-page=home]"); await p.waitForTimeout(700); await p.click('article .hit[aria-label*="24G2"]'); await look("monitor", 1000);
+    await p.click('main [role=radio]:has-text("144 Hz")'); await p.click(".apply .btn.primary"); await look("monitor-confirmar", 700); await p.click("dialog .btn.primary"); await p.waitForTimeout(300);
+  });
+  await step("teclado", async () => { await p.click("nav [data-page=home]"); await p.waitForTimeout(700); await p.click('article .hit[aria-label*="Q1"]'); await look("aparelho-teclado", 1100); });
   await step("menu", async () => { await p.click("header .profile button"); await look("menu-perfil", 250); await p.keyboard.press("Escape"); });
   await step("atualizar", async () => { await p.click("header .upd"); await look("dialogo-atualizar", 250); await p.click("dialog .btn.quiet"); });
   await step("claro", async () => {
     await p.click("nav [data-page=settings]");
     await p.click("main .seg [role=radio] >> nth=1");
-    if (w >= 900) await p.click("nav button >> nth=0").catch(() => {});
+    if (w >= 900) await p.click("header button >> nth=0").catch(() => {});
     for (const n of ["home", "audio", "battery", "compat"]) { await p.click(`nav [data-page=${n}]`); await look(`claro-${n}`); }
   });
   await p.goto("http://localhost:1420/?vazio");
   await step("vazio", async () => { await p.waitForSelector("main > *"); for (const n of ["home", "lighting", "battery", "drivers"]) { await p.click(`nav [data-page=${n}]`); await look(`vazio-${n}`, 200); } });
   await ctx.close();
 }
-const jobs = RES.flatMap((r) => SCALE.map((s) => [r, s])).filter(([r, s]) => `${r.join("x")}-${s * 100}`.includes(only));
-await Promise.all(Array.from({ length: 4 }, async () => { for (let j; (j = jobs.shift()); ) await run(...j); }));
+const jobs = RES.flatMap((r) => SCALE.map((s) => [r, s])).filter(([r, s]) => `${r.join("x")}-${s * 100}`.includes(only)).filter((_, i) => i % parts === mine);
+await Promise.all(Array.from({ length: 2 }, async () => { for (let j; (j = jobs.shift()); ) await run(...j); }));
 await browser.close();
 for (const [k, t] of found) console.log(`${k}  [${t.length}: ${t.slice(0, 5).join(", ")}]`);
 console.log(`${views} telas conferidas, ${found.size} problemas distintos`);

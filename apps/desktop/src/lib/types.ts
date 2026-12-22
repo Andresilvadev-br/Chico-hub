@@ -36,6 +36,8 @@ export interface Choice { value: string | number | boolean; label: string }
 export interface DpiStage { x: number; y: number; color: string | null }
 export interface DpiConfig { active: number; stages: DpiStage[] }
 
+export interface ScreenMode { w: number; h: number; hz: number }
+
 interface Base {
   id: string; label: string; help: string; group: Group;
   access: "read_write" | "read" | "write" | "external" | "unavailable";
@@ -47,6 +49,7 @@ export type Control = Base & (
   | { type: "toggle"; value: boolean | null }
   | { type: "dpi_stages"; min: number; max: number; step: number; max_stages: number; min_stages: number; xy: boolean; colors: boolean; value: DpiConfig | null }
   | { type: "color"; value: string | null }
+  | { type: "display_mode"; sizes: { w: number; h: number; hz: number[] }[]; native: [number, number] | null; value: ScreenMode | null }
 );
 
 export interface Endpoint {
@@ -59,6 +62,8 @@ export interface Source {
 }
 export interface AudioState { outputs: Endpoint[]; sources: Source[] }
 /** Pico por canal, 0–1. */
+/** Espectro da saída padrão: 56 faixas de 30 Hz a 18 kHz, 0–1 (−78 a 0 dBFS), e pico por canal. */
+export interface Spectrum { bands: number[]; peak: [number, number] }
 export type Levels = Record<string, [number, number]>;
 
 export interface Profile {
@@ -66,11 +71,11 @@ export interface Profile {
   devices: Record<string, Record<string, unknown>>; audio: unknown; updated: number;
 }
 export interface Settings {
-  language: "pt-BR" | "en"; theme: "dark" | "light"; accent: string; autostart: boolean; start_minimized: boolean; close_to_tray: boolean;
+  language: "pt-BR"; theme: "dark" | "light"; accent: string; autostart: boolean; start_minimized: boolean; close_to_tray: boolean;
   notifications: { battery: boolean; connection: boolean; downloads: boolean; profiles: boolean };
-  motion: number; eco: boolean; battery_alerts: number[]; check_updates: boolean; auto_profiles: boolean;
+  motion: number; intro: boolean; quality: "auto" | "eco" | "balanced" | "high" | "ultra"; eco: boolean; battery_alerts: number[]; check_updates: boolean; auto_profiles: boolean;
 }
-export interface Snapshot { devices: Device[]; profiles: Profile[]; activeProfile: string; settings: Settings; version: string; scanned: boolean }
+export interface Snapshot { devices: Device[]; profiles: Profile[]; activeProfile: string; settings: Settings; version: string; scanned: boolean; /** Primeira janela desde que o programa abriu. */ fresh?: boolean }
 
 export interface Transfer {
   state: "downloading" | "verifying" | "ready" | "installing" | "done" | "failed";
@@ -96,6 +101,8 @@ export type DiagEvent = { device: string | null } & (
 );
 export interface Update { version: string; notes: string | null; date: number | null }
 export interface Events {
-  snapshot: Snapshot; "audio-changed": null; error: { message: string }; diag: DiagEvent; update: Update | null;
+  /** Modo de tela à espera de confirmação; `seconds` nulo encerra a espera. */
+  screen: { device: string; seconds: number | null; kept?: boolean };
+  snapshot: Snapshot; "audio-changed": null; "audio-spectrum": Spectrum; minimized: boolean; error: { message: string }; diag: DiagEvent; update: Update | null;
   "update-progress": { received: number; total: number | null }; transfer: { id: string; transfer: Transfer | null }; drivers: Software[];
 }

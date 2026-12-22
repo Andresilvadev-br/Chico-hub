@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::sync::atomic::Ordering::Relaxed;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::Duration;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -152,13 +152,30 @@ impl Engine {
 
     /// Medidores: lidos só enquanto a página de áudio está aberta.
     pub(crate) fn meter(self: &Arc<Self>, on: bool) {
-        if self.metering.swap(on, Relaxed) || !on {
+        let mut slot = self.metering.lock();
+        if on == slot.is_some() {
             return;
         }
+        if let Some(old) = slot.take() {
+            old.store(false, Relaxed);
+            return;
+        }
+        let key = Arc::new(AtomicBool::new(true));
+        *slot = Some(key.clone());
+        let (e, k) = (self.clone(), key.clone());
+        std::thread::spawn(move || {
+            // Sem saída de áudio não há o que analisar; tenta de novo, pois um fone pode ser ligado.
+            while k.load(Relaxed) {
+                if let Err(x) = e.sys.spectrum(&k, &|v| (e.emit)("audio-spectrum", json!(v))) {
+                    log::info!("espectro: {x}");
+                    std::thread::sleep(Duration::from_secs(2));
+                }
+            }
+        });
         let e = self.clone();
         std::thread::spawn(move || {
             let mut last = now_ms();
-            while e.metering.load(Relaxed) {
+            while key.load(Relaxed) {
                 match e.sys.levels() {
                     Ok(l) => (e.emit)("audio-levels", json!(l)),
                     Err(x) => {

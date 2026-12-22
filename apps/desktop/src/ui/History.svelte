@@ -1,5 +1,6 @@
 <script lang="ts">
   import { t } from "../lib/i18n.svelte.ts";
+  import { gsap, motion } from "../lib/motion.svelte.ts";
   import type { BatterySample } from "../lib/types.ts";
   /** Uma série, um eixo: carga em % nos últimos dias. Sem leitura por mais de duas horas, a linha se interrompe. */
   let { data, days, locale }: { data: BatterySample[]; days: number; locale: string } = $props();
@@ -37,6 +38,20 @@
     const px = e.clientX - r.left;
     over = shown.reduce<BatterySample | null>((a, b) => (!a || Math.abs(x(b.at) - px) < Math.abs(x(a.at) - px) ? b : a), null);
   }
+  const line = (r: BatterySample[]) => `M${r.map((d) => `${x(d.at).toFixed(1)} ${y(d.percent).toFixed(1)}`).join("L")}`;
+  /** A linha se desenha ao entrar e ao trocar de período; redimensionar não repete. */
+  function trace(el: SVGGElement) {
+    $effect(() => {
+      void days;
+      if (motion.off) return;
+      const lines = el.querySelectorAll(".run"), areas = el.querySelectorAll(".area");
+      const tl = gsap.timeline()
+        .fromTo(lines, { drawSVG: "0%" }, { drawSVG: "100%", duration: 0.75, ease: "move", clearProps: "strokeDasharray,strokeDashoffset" })
+        .fromTo(areas, { opacity: 0 }, { opacity: 1, duration: 0.4, clearProps: "opacity" }, 0.35);
+      return () => void tl.progress(1).kill();
+    });
+  }
+  const uid = $props.id();
 </script>
 
 <div class="chart" bind:clientWidth={w}>
@@ -45,10 +60,11 @@
       <line x1={L} x2={w - R} y1={y(p)} y2={y(p)} class="grid" /><text x={L - 8} y={y(p) + 4} text-anchor="end">{p}%</text>
     {/each}
     {#each ticks.filter((_, i) => i % every === 0) as at (at)}{#if x(at) > L + 14 && x(at) < w - R - 20}<text x={x(at)} y={H - 6} text-anchor="middle">{label(at)}</text>{/if}{/each}
-    {#each runs as r (r[0]!.at)}
-      {#if r.length > 1}<path d={`M${r.map((d) => `${x(d.at).toFixed(1)} ${y(d.percent).toFixed(1)}`).join("L")}`} />
+    <defs><linearGradient id={`${uid}-g`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--accent)" stop-opacity=".38" /><stop offset="1" stop-color="var(--accent)" stop-opacity="0" /></linearGradient></defs>
+    <g use:trace>{#each runs as r (r[0]!.at)}
+      {#if r.length > 1}<path class="area" fill={`url(#${uid}-g)`} d={`${line(r)}L${x(r.at(-1)!.at).toFixed(1)} ${H - B}L${x(r[0]!.at).toFixed(1)} ${H - B}Z`} /><path class="run" d={line(r)} />
       {:else}<circle cx={x(r[0]!.at)} cy={y(r[0]!.percent)} r="4" />{/if}
-    {/each}
+    {/each}</g>
     {#if over}<line x1={x(over.at)} x2={x(over.at)} y1={T} y2={H - B} class="cross" /><circle cx={x(over.at)} cy={y(over.percent)} r="5" />{/if}
   </svg>
   {#if over}
@@ -63,7 +79,7 @@
   text { fill: var(--dim); font-size: 12px; font-variant-numeric: tabular-nums; }
   .grid { stroke: var(--line); }
   .cross { stroke: var(--dim); }
-  path { fill: none; stroke: var(--accent-text); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  .run { fill: none; stroke: var(--accent-text); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
   circle { fill: var(--accent-text); stroke: var(--tile); stroke-width: 2; }
-  .tip { position: absolute; top: -4px; transform: translateX(-50%); padding: 7px 11px; border-radius: 9px; border: 1px solid var(--line); background: var(--raised); box-shadow: var(--shadow); font-size: 13px; white-space: nowrap; pointer-events: none; }
+  .tip { position: absolute; top: -4px; transform: translateX(-50%); padding: 7px 11px; border-radius: 9px; background: var(--raised); box-shadow: var(--metal), var(--shadow); font-size: 13px; white-space: nowrap; pointer-events: none; }
 </style>

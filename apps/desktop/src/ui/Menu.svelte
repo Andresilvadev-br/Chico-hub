@@ -1,4 +1,5 @@
 <script lang="ts" generics="V extends string">
+  import { D, gsap, motion } from "../lib/motion.svelte.ts";
   import Icon, { type IconName } from "./Icon.svelte";
   let { value, options, onselect, label, icon, small = false }: {
     value: V; options: { value: V; label: string }[]; onselect: (v: V) => void; label: string; icon?: IconName; small?: boolean;
@@ -17,6 +18,19 @@
       items[(i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
     }
   }
+  /** Nasce do botão; abre para cima quando não cabe embaixo. */
+  function drop(el: HTMLElement) {
+    const r = root.getBoundingClientRect(), up = innerHeight - r.bottom < Math.min(el.scrollHeight, 340) + 14 && r.top > innerHeight - r.bottom;
+    if (up) el.classList.add("up");
+    el.style.maxHeight = `${Math.min(340, (up ? r.top : innerHeight - r.bottom) - 16)}px`;
+    el.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest" });
+    gsap.fromTo(el, { opacity: 0, scaleY: 0.92, y: motion.px(up ? 6 : -6), transformOrigin: up ? "50% 100%" : "50% 0%" }, { opacity: 1, scaleY: 1, y: 0, duration: motion.d(D.micro), clearProps: "transform" });
+  }
+  function shut(el: HTMLElement) {
+    const d = motion.d(D.press);
+    gsap.to(el, { opacity: 0, duration: d });
+    return { duration: d * 1000 };
+  }
 </script>
 
 <svelte:window onpointerdown={(e) => { if (open && !root.contains(e.target as Node)) open = false; }} />
@@ -28,7 +42,7 @@
     <Icon name="chevron" size={18} />
   </button>
   {#if open}
-    <ul role="listbox" aria-label={label}>
+    <ul role="listbox" aria-label={label} use:drop out:shut>
       {#each options as o (o.value)}
         <li><button role="option" aria-selected={o.value === value} onclick={() => { open = false; onselect(o.value); }}>
           <span>{o.label}</span>{#if o.value === value}<Icon name="check" size={17} />{/if}
@@ -40,15 +54,16 @@
 
 <style>
   .menu { position: relative; min-width: 0; }
-  .top { display: flex; align-items: center; gap: 10px; width: 100%; height: 42px; padding: 0 12px 0 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--tile); font-weight: 580; }
-  .top:hover { border-color: color-mix(in srgb, var(--text) 35%, var(--line)); }
+  .top { display: flex; align-items: center; gap: 10px; width: 100%; height: 42px; padding: 0 12px 0 14px; border-radius: 11px; background: var(--surface); box-shadow: var(--metal); font-weight: 580; }
+  .top > :global(svg:last-child) { transition: transform 0.2s var(--ease); }
+  .top[aria-expanded="true"] > :global(svg:last-child) { transform: rotate(180deg); }
+  .top:hover { background: var(--raised); }
   .cur { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .small .top { height: 28px; padding: 0 4px 0 0; border: 0; background: none; font-size: 14px; font-weight: 520; gap: 6px; }
+  .small .top { height: 28px; padding: 0 4px 0 0; background: none; box-shadow: none; font-size: 14px; font-weight: 520; gap: 6px; }
   .small .cur { flex: 0 1 auto; }
-  ul { position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; min-width: max(100%, 200px); padding: 6px; border-radius: 12px; border: 1px solid var(--line); background: var(--raised); box-shadow: var(--shadow); animation: pop 0.14s ease-out; }
+  ul { position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; min-width: max(100%, 200px); padding: 6px; border-radius: 13px; background: var(--raised); box-shadow: var(--metal), var(--shadow); overflow: auto; }
+  ul:global(.up) { top: auto; bottom: calc(100% + 6px); }
   li button { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; min-height: 36px; padding: 0 10px; border-radius: 8px; text-align: left; white-space: nowrap; }
   li button:hover, li button:focus-visible { background: color-mix(in srgb, var(--text) 9%, transparent); }
   li button[aria-selected="true"] { color: var(--accent-text); }
-  @keyframes pop { from { opacity: 0; transform: translateY(-4px); } }
-  @media (prefers-reduced-motion: reduce) { ul { animation: none; } }
 </style>
