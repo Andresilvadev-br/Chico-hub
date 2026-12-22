@@ -92,7 +92,7 @@ def casco(P):
     return np.where((y >= 13.9) & (z > z0), alto, baixo) - vinco(y, z) / 30 * np.clip((y - 14) / 3, 0, 1)
 
 
-_wv = curva([(-3, 30.2), (16, 30.2), (22, 30.4)])
+_wv = curva([(-3, 30.1), (15, 30.1), (20, float(W(20)))])
 _zv = curva([(-3, -1), (0, 0), (5, 2), (10, 6), (15, 10.2), (20, 11.3)])
 _pv = curva([(-3, 1.8), (0, 1.82), (5, 1.9), (10, 2.1), (15, 2.2), (20, 2.21)])
 
@@ -128,26 +128,29 @@ def monta(cor='branco'):
              lente=material('lente', '#0b0d12', .04, verniz=1), azul=material('azul', '#1577a5', .4), metal=material('metal', '#b9bdc2', .25, 1.))
 
     # ── teclas principais ──
-    frente = [(27.45, 13.4), (27.25, 11.9), (25.75, 9.75), (23.5, 7.7), (20.6, 5.65), (16.85, 3.6), (11.7, 1.6), (8.04, .6), (5.8, .12), (3, -.25)]
-    planta = [(.52, -.38, .5), (.52, 14.1, .5), (4.45, 14.1, 2.9), (4.45, 35.7, 2.9), (.33, 35.7, .4), (.33, 56, .3), (24.5, 56.15, 3.4)] + LADO + frente
+    frente = [(27.42, 13.9), (27.2, 11.9), (25.75, 9.75), (23.5, 7.7), (20.6, 5.65), (16.85, 3.6), (11.7, 1.6), (8.04, .6), (5.8, .12), (3, -.25)]
+    # curvas lisas; só o canto entre lateral e frente é vivo
+    frente = [tuple(q) for q in np.vstack([fio(frente[:1] + [(27.3, 12.6)], .3), fio(frente[1:], .3)[1:]])]
+    lado = [tuple(q) for q in fio(LADO, .5)]
+    planta = [(.52, -.38, .5), (.52, 14.1, .5), (4.45, 14.1, 2.9), (4.45, 35.7, 2.9), (.33, 35.7, .4), (.33, 56, .3), (24.5, 56.15, 3.4)] + lado + frente
     ct = cantos(planta, .28)
     fenda = lambda C: np.clip(1 - np.abs(np.abs(C[:, 0]) - 2.6) / 2.6, 0, 1) * ((C[:, 1] > 13.5) & (C[:, 1] < 36.2))
     for nome, s in (('tecla_direita', 1), ('tecla_esquerda', -1)):
         C = TECLAS.de_cima(ct * [s, 1])
         na_fenda = (np.abs(C[:, 0]) < 5) & (C[:, 1] > 13.9) & (C[:, 1] < 35.9)
         raio = suave(np.where(na_fenda, .85, .32), 3)
-        fr = np.clip((14.9 - C[:, 1]) / 1.2, 0, 1) * np.clip((np.abs(C[:, 0]) - .7) / 1.5, 0, 1)
+        fr = np.clip((15.2 - C[:, 1]) / 1.1, 0, 1) * np.clip((np.abs(C[:, 0]) - .7) / 1.5, 0, 1)
         raio = suave(np.maximum(raio, .32 + .75 * fr), 3)
-        P[nome] = painel(nome, TECLAS, C, raio=raio, parede=1.5 + 1.5 * suave(fr, 3), desce=.85 * suave(fr, 3), malha=.8, mat=M['casco'])
+        P[nome] = painel(nome, TECLAS, C, raio=raio, parede=1.5 + 1.4 * suave(fr, 2, 2), desce=.85 * suave(fr, 2, 2), malha=.8, mat=M['casco'])
 
     # ── casco ──
     g_ = .42                                                   # folga entre peças
-    boca = [(24.5 + g_, 56.15 + g_, 3.6)] + [(x + g_, y) for x, y in LADO] + [(27.75, 15.2)]
+    boca = [(24.5 + g_, 56.15 + g_, 3.6)] + [(x + g_, y) for x, y in lado] + [(27.75, 15.2)]
     dir_ = CASCO.de_cima(cantos_abertos(boca, .3))
     canto = CASCO.de_lado([(14.35, 14.7), (14.35, 13.8), (14.4, 12.9), (14.3, 12), (13.9, 11.2), (13.2, 10.6), (12.4, 10.35)], 1)
     dir_ = np.vstack([dir_, canto])
-    gg = np.linspace(26.6, 0, 60)
-    q = np.array([[RA(a) * np.sin(np.radians(a)), 65 - RA(a) * np.cos(np.radians(a)), 10.25 + .5 * (1 - a / 26.6)] for a in gg])
+    gg = np.linspace(25.2, 0, 60)
+    q = np.array([[RA(a) * np.sin(np.radians(a)), 65 - RA(a) * np.cos(np.radians(a)), 10.25 + .5 * (1 - a / 25.2)] for a in gg])
     q = CASCO.ergue(CASCO.plano(q))
     dir_ = reamostra(np.vstack([dir_, q]), .35, False)
     dir_[:, :] = np.c_[dir_[:, :1], dir_[:, 1:]]

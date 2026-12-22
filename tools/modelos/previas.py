@@ -5,6 +5,8 @@ from nucleo import *
 
 # vista: (posição da câmera em cm, alvo, lente)
 VISTAS = {
+    'oficial_m800': ((15, -19, 21), (0, 6.2, 1.4), 80),
+    'canto': ((15, -17, 9), (.8, .7, 1.3), 120),
     'frente34': ((17, -25, 19), (0, 6.1, 1.3), 80),
     'frente34e': ((-19, -23, 17), (0, 6.1, 1.3), 80),
     'tras34': ((-20, 31, 17), (0, 6.3, 1.5), 80),
@@ -24,7 +26,7 @@ VISTAS = {
 def abre(P, k):
     """Vista explodida: cada peça sai pelo próprio eixo de montagem."""
     sai = {'tecla_': (0, -.6, 7.4), 'roda_': (0, -.3, 5.2), 'lateral_': (2.6, 0, 4.4), 'casco': (0, 0, 3.6), 'led': (0, 0, 4.6), 'marca': (0, 0, 3.6),
-           'usb_': (0, -1.6, 3.3), 'miolo': (0, 0, 1.6), 'marca_tampa': (0, 0, 0), 'marca_base': (0, 0, 0)}
+           'usb_': (0, -1.6, 3.3), 'botao_': (2.6, 0, 4.4), 'botao_dpi': (0, -.4, 9.2), 'botao_modo': (0, 0, 0), 'friso': (0, 0, 5.4), 'traseira': (0, 1.2, 4.4), 'lateral_direita': (-3, 0, 2.2), 'lateral_esquerda': (2.2, 0, 2.2), 'queixo': (0, -1.8, 2), 'miolo': (0, 0, 1.6), 'marca_tampa': (0, 0, 0), 'marca_base': (0, 0, 0)}
     for n, o in P.items():
         d = max((c for c in sai if n.startswith(c)), key=len, default=None)
         o.location = [v * k for v in sai[d]] if d else (0, 0, 0)

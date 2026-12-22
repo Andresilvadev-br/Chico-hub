@@ -36,6 +36,21 @@ def polar(pares):
     return lambda g: f(np.mod(g, 360))
 
 
+def polar_xy(pts, vivo=False):
+    """Contorno em planta (metade direita, da frente para trás) → raio por ângulo em torno de (0, 65)."""
+    d = {}
+    for x, y in pts:
+        g, r = np.degrees(np.arctan2(x, 65 - y)), np.hypot(x, y - 65)
+        d[round(g % 360, 3)] = r
+        d[round(-g % 360, 3)] = r
+    if not vivo:
+        return polar(d.items())
+    a = np.array(sorted(d.items()), float)
+    a = np.vstack([a[-3:] - [360, 0], a, a[:3] + [360, 0]])
+    f = PchipInterpolator(a[:, 0], a[:, 1])
+    return lambda g: f(np.mod(g, 360))
+
+
 def cantos(pts, passo=0.3):
     """Contorno fechado com cantos arredondados: [(x, y, raio), …]."""
     p = np.array([q[:2] for q in pts], float)
@@ -141,6 +156,43 @@ class Superficie:
         yz = np.asarray(yz, float)
         O = np.c_[np.zeros(len(yz)), yz]
         return s.raio(O, np.repeat([[lado, 0, 0.]], len(O), 0), 0, 60)
+
+
+class Corpo:
+    """Corpo de mouse: topo (perfil T × seção superelíptica) sobre saia RA→RB.
+
+    T altura do topo · Z0 altura da maior largura · ZS altura da borda de baixo ·
+    PE quão quadrada é a seção · RA/RB contornos em planta (em Z0 e em ZS) ·
+    y0: até onde a frente é só o queixo · quina: ângulo em que o queixo vira lateral.
+    """
+
+    def __init__(s, T, Z0, ZS, PE, RA, RB, y0, fim, quina=(14, 48), curva_lado=2.):
+        s.T, s.Z0, s.ZS, s.PE, s.RA, s.RB, s.y0, s.fim, s.quina, s.cl = T, Z0, ZS, PE, RA, RB, y0, fim, quina, curva_lado
+        g = np.linspace(np.degrees(np.arctan2(28, 65 - y0)) - 1, 180, 900)
+        y, x = 65 - RA(g) * np.cos(np.radians(g)), RA(g) * np.sin(np.radians(g))
+        o = np.argsort(y)
+        s._y, s._x = y[o], x[o]
+
+    def W(s, y):
+        return np.interp(y, s._y, s._x)
+
+    def topo(s, P, w, z0, p):
+        t = np.maximum(s.T(P[:, 1]) - z0, .05)
+        a = np.abs(P[:, 0]) / np.maximum(w, .05)
+        b = np.maximum(P[:, 2] - z0, 0) / t
+        return (a ** p + b ** p) ** (1 / p) - 1
+
+    def __call__(s, P):
+        y, z = P[:, 1], P[:, 2]
+        z0, zs = s.Z0(y), s.ZS(y)
+        g = np.degrees(np.arctan2(P[:, 0], 65 - y))
+        r = np.hypot(P[:, 0], y - 65)
+        k = np.clip((z0 - z) / (z0 - zs), 0, 1.15)
+        f = np.clip((np.abs(g) - s.quina[0]) / (s.quina[1] - s.quina[0]), 0, 1)
+        e = k ** (1.05 + (s.cl - 1.05) * f * f * (3 - 2 * f))
+        baixo = r / (s.RA(g) + (s.RB(g) - s.RA(g)) * e) - 1
+        alto = s.topo(P, s.W(y), z0, s.PE(y)) + np.maximum(y - s.fim, 0)
+        return np.where((y >= s.y0) & (z > z0), alto, baixo)
 
 
 # ───────────── malhas ─────────────
@@ -413,6 +465,31 @@ def material(nome, cor, rug=.5, metal=0., grao=0., escala=120., emite=0., verniz
         u.inputs['Strength'].default_value = grao; u.inputs['Distance'].default_value = .004
         nt.links.new(c.outputs['Object'], n.inputs['Vector']); nt.links.new(n.outputs['Fac'], u.inputs['Height'])
         nt.links.new(u.outputs['Normal'], b.inputs['Normal'])
+    return m
+
+
+def trama(m, passo, fundo):
+    """Pirâmides em relevo na lateral (plano y–z), feitas no material: nítidas de qualquer distância."""
+    nt = m.node_tree
+    N, L = nt.nodes.new, nt.links.new
+
+    def conta(op, a, b=None):
+        n = N('ShaderNodeMath'); n.operation = op
+        for i, v in enumerate((a, b)):
+            if v is None:
+                continue
+            if isinstance(v, (int, float)):
+                n.inputs[i].default_value = v
+            else:
+                L(v, n.inputs[i])
+        return n.outputs[0]
+    c = N('ShaderNodeTexCoord'); x = N('ShaderNodeSeparateXYZ'); L(c.outputs['Object'], x.inputs[0])
+    y, z = x.outputs[1], x.outputs[2]
+    k = 1 / (passo * ESC)
+    onda = lambda v: conta('PINGPONG', conta('MULTIPLY', v, k), .5)
+    h = conta('MINIMUM', onda(conta('ADD', y, z)), onda(conta('SUBTRACT', y, z)))
+    b = N('ShaderNodeBump'); b.inputs['Strength'].default_value = 1; b.inputs['Distance'].default_value = fundo * ESC * 2
+    L(h, b.inputs['Height']); L(b.outputs['Normal'], nt.nodes['Principled BSDF'].inputs['Normal'])
     return m
 
 
