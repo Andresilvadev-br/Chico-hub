@@ -94,21 +94,25 @@ function unwhite(px: Uint8ClampedArray, w: number, h: number, holes: boolean) {
   if (dark) bg = outside(limit);
 
   if (holes) {
+    // Lascas de fundo entre a haste e a concha são pequenas, mas totalmente brancas.
+    const look = Math.max(7, Math.round((7 * w) / 1200));
     const seen = new Uint8Array(bg);
     for (let s = 0; s < n; s++) {
       if (seen[s] || L[s]! < limit) continue;
       const region = [s];
       seen[s] = 1;
-      let edge = 0, hard = 0;
+      let edge = 0, hard = 0, pure = 0;
       for (let k = 0; k < region.length; k++) {
         const i = region[k]!;
+        if (L[i]! >= 252) pure++;
         near(i, (j) => {
           if (L[j]! >= limit) { if (!seen[j]) { seen[j] = 1; region.push(j); } return; }
           edge++;
-          for (let q = 1; q <= 7; q++) { const m = j + (j - i) * q; if (m >= 0 && m < n && L[m]! < 165) { hard++; break; } }
+          for (let q = 1; q <= look; q++) { const m = j + (j - i) * q; if (m >= 0 && m < n && L[m]! < 165) { hard++; break; } }
         });
       }
-      if (region.length > n * 0.0006 && hard > edge * 0.6) for (const i of region) bg[i] = 1;
+      const size = region.length / n;
+      if (hard > edge * 0.6 && (size > 0.0006 || (size > 0.00004 && pure > region.length * 0.6))) for (const i of region) bg[i] = 1;
     }
   }
 

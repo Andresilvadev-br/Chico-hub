@@ -40,7 +40,6 @@
     src = first();
     if (!u) return;
     let live = true;
-    const holes = kind === "headset" || kind === "headphones";
     // A versão grande só entra depois de decodificada, no lugar da que já está na tela.
     const show = async (s: string) => {
       if (!live || src === s) return;
@@ -49,11 +48,11 @@
       await i.decode().catch(() => {});
       if (live) src = s;
     };
-    photo(u, holes).then(async (s) => {
+    photo(u).then(async (s) => {
       if (!src) await show(s);
       const hd = large ? bigger(u) : null;
       // Falhar na versão grande não importa: a normal já está na tela.
-      if (hd) await photo(hd, holes).then(show, () => {});
+      if (hd) await photo(hd).then(show, () => {});
     }, () => { if (live) { failed = true; src = ""; } });
     return () => { live = false; };
   });

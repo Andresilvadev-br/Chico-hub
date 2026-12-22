@@ -9,6 +9,7 @@ use serde_json::Value;
 pub mod attackshark;
 pub mod compx;
 pub mod declarative;
+pub mod delux;
 #[cfg(windows)]
 pub mod hid;
 pub mod hidpp;
@@ -86,7 +87,17 @@ pub const RECEIVER_FAMILY: &str = "hidpp_receiver";
 
 /// Famílias que este binário sabe falar; pacotes que citam outra são recusados com mensagem clara.
 pub const FAMILIES: &[&str] =
-    &["hidpp", RECEIVER_FAMILY, "razer", "compx", "attackshark", "hyperx_mouse", "hyperx_headset", "via", "declarative"];
+    &["hidpp", RECEIVER_FAMILY, "razer", "compx", "attackshark", "delux", "hyperx_mouse", "hyperx_headset", "via", "declarative"];
+
+/// Só escuta o aparelho. Pode valer antes de o modelo exato ser conhecido, porque nada é enviado.
+pub fn passive(family: &str) -> bool {
+    family == "delux"
+}
+
+/// O aparelho manda a bateria quando quer; não há como perguntar.
+pub fn announces(family: &str) -> bool {
+    passive(family) || family == "attackshark"
+}
 
 /// Protocolos autodescritivos reconhecíveis pela usage page, sem entrada de catálogo.
 pub fn autodetect(vid: u16, ifaces: &[HidIface]) -> Option<Protocol> {
@@ -94,6 +105,8 @@ pub fn autodetect(vid: u16, ifaces: &[HidIface]) -> Option<Protocol> {
         "hidpp"
     } else if ifaces.iter().any(|i| i.usage_page == 0xFF60 && i.usage == 0x61) {
         "via"
+    } else if ifaces.iter().any(delux::is_event) {
+        "delux"
     } else {
         return None;
     };
@@ -106,6 +119,7 @@ pub fn open(p: &Protocol, ifaces: &[HidIface], opener: &dyn HidOpener) -> Result
         "razer" => Box::new(razer::Razer::open(&p.params, ifaces, opener)?),
         "compx" => Box::new(compx::Compx::open(&p.params, ifaces, opener)?),
         "attackshark" => Box::new(attackshark::AttackShark::open(&p.params, ifaces, opener)?),
+        "delux" => Box::new(delux::Delux::open(ifaces, opener)?),
         "hyperx_mouse" => Box::new(hyperx::Mouse::open(&p.params, ifaces, opener)?),
         "hyperx_headset" => Box::new(hyperx::Headset::open(&p.params, ifaces, opener)?),
         "via" => Box::new(via::Via::open(ifaces, opener)?),

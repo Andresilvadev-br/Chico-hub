@@ -221,9 +221,14 @@ export const shake = (el: HTMLElement) => play(`shake-${el.className}`, (tl) => 
 /** Título revelado por palavras; desfaz a divisão no fim para leitores de tela e quebras de linha. */
 export function reveal(el: HTMLElement, delay = 0) {
   if (motion.off) return;
+  // A divisão trabalha numa cópia: os nós originais são os que o Svelte atualiza e voltam intactos.
+  const own = [...el.childNodes];
+  el.replaceChildren(...own.map((n) => n.cloneNode(true)));
   const s = SplitText.create(el, { type: "words", mask: "words", aria: "none" });
-  play(`reveal-${++serial}`, (tl) => tl.from(s.words, { yPercent: 105, duration: 0.5, stagger: 0.045, delay }), 0, () => s.revert());
-  return () => s.revert();
+  let over = false;
+  const undo = () => { if (over) return; over = true; s.revert(); el.replaceChildren(...own); };
+  play(`reveal-${++serial}`, (tl) => tl.from(s.words, { yPercent: 105, duration: 0.5, stagger: 0.045, delay }), 0, undo);
+  return undo;
 }
 /** Traço que se desenha. */
 export const draw = (els: Targets, o: { d?: number; each?: number; delay?: number } = {}) =>

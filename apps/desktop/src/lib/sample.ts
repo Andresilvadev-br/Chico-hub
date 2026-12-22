@@ -106,8 +106,9 @@ export function sample(): Api {
   if (n) snap.devices = n <= devices.length ? devices.slice(0, n) : Array.from({ length: n }, (_, i) => ({ ...devices[i % devices.length]!, id: `d${i}` }));
   // ?aparelho=marca|modelo|tipo|formato|cor abre só esse aparelho, para conferir um modelo específico.
   const one = q.get("aparelho")?.split("|");
-  if (one) snap.devices = [dev({ id: one[2] === "keyboard" ? "kb" : "mouse", vendor: one[0]!, model: one[1]!, kind: one[2] as Device["kind"], layout: (one[3] || undefined) as Device["layout"], finish: (one[4] || "black") as Device["finish"], groups: one[2] === "mouse" ? ["sensor", "memory"] : [] })];
+  if (one) snap.devices = [dev({ id: one[2] === "keyboard" ? "kb" : "mouse", vendor: one[0]!, model: one[1]!, kind: one[2] as Device["kind"], layout: (one[3] || undefined) as Device["layout"], finish: (one[4] || "black") as Device["finish"], groups: one[2] === "mouse" && !q.has("sistema") ? ["sensor", "memory"] : [], ...(q.has("sistema") ? { identification: "system" as const, vid: 0x1234, pid: 1 } : {}) })];
   if (q.has("nivel")) Object.assign(settings, { quality: q.get("nivel") });
+  const before = new Map<string, Pick<Device, "vendor" | "model" | "identification">>();
   const subs = new Map<string, Set<(v: never) => void>>();
   const send = <K extends keyof Events>(k: K, v: Events[K]) => subs.get(k)?.forEach((f) => f(v as never));
   const push = () => send("snapshot", structuredClone(snap));
@@ -197,7 +198,17 @@ export function sample(): Api {
       for (const c of controls[d] ?? []) if (c.id in values) c.value = values[c.id] as never;
       return structuredClone(controls[d] ?? []);
     },
-    async patchDevice(d, p) { Object.assign(snap.devices.find((x) => x.id === d)!, p); push(); },
+    async patchDevice(d, p) {
+      const x = snap.devices.find((x) => x.id === d)!, was = before.get(d) ?? { vendor: x.vendor, model: x.model, identification: x.identification };
+      before.set(d, was);
+      const { model, ...rest } = p;
+      Object.assign(x, rest);
+      if ("model" in p) {
+        const brand = x.candidates.length ? null : /^(Attack Shark|\S+) (.+)$/.exec(model ?? "");
+        Object.assign(x, was, model ? { identification: "user", ...(brand ? { vendor: brand[1], model: brand[2] } : { model }) } : {});
+      }
+      push();
+    },
     async setProfile(id) { snap.activeProfile = id; },
     audio: async () => structuredClone(audio),
     async setAudio(s) { audio = structuredClone(s); },

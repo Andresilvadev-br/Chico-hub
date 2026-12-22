@@ -11,7 +11,7 @@ export interface Api {
   controls(device: string): Promise<Control[]>;
   /** Grava e devolve os controles relidos do aparelho. */
   apply(device: string, values: Record<string, unknown>): Promise<Control[]>;
-  patchDevice(device: string, patch: Partial<Pick<Device, "nickname" | "finish" | "model">>): Promise<void>;
+  patchDevice(device: string, patch: Partial<Pick<Device, "nickname" | "finish" | "model" | "kind">>): Promise<void>;
   setProfile(id: string): Promise<void>;
   audio(): Promise<AudioState>;
   setAudio(state: AudioState): Promise<void>;

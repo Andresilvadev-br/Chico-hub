@@ -172,6 +172,7 @@ fn build(key: &str, id: Option<(u16, u16)>, ns: &[&Node], hid: &[&HidIface], cat
             entries.iter().all(|e| e.kind == k).then_some(k)
         })
         .or_else(|| product.as_deref().and_then(kind_from_name))
+        .or_else(|| hid.iter().any(|i| chico_protocols::delux::is_event(i)).then_some(DeviceKind::Mouse))
         .or_else(|| {
             Some(if ns.iter().any(|n| is(n, "Camera") || is(n, "Image")) {
                 DeviceKind::Webcam
@@ -330,7 +331,7 @@ fn monitor(n: &Node) -> Found {
 }
 
 /// "Logitech G502 HERO Gaming Mouse" de Logitech → "G502 HERO Gaming Mouse"
-fn strip(name: &str, vendor: &str) -> String {
+pub fn strip(name: &str, vendor: &str) -> String {
     let n = name.trim();
     match n.get(..vendor.len()) {
         Some(p) if p.eq_ignore_ascii_case(vendor) && n.len() > vendor.len() + 1 => n[vendor.len()..].trim().to_string(),

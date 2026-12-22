@@ -4,7 +4,7 @@ uso: python collect.py ../../catalog/photos.json
 Guarda somente endereços oficiais: nenhuma foto é copiada para o repositório. As fotos pertencem aos
 fabricantes; o aplicativo as baixa no computador do usuário para mostrar o aparelho que ele tem.
 """
-import html, json, re, sys, time, urllib.request
+import html, json, re, sys, time, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 LG = "https://www.logitechg.com/en-us/shop/p/"
@@ -53,6 +53,14 @@ BUNDLE = re.compile(r"bundle|combo|open.?box|\+|(?<!white )&|grip|tape|cable|key
 
 # Reprovadas na conferência visual: recorte impossível, acessório no lugar do aparelho ou foto de conjunto.
 DROP = {("hyperx", "Cloud Earbuds II"), ("hyperx", "Caster"), ("hyperx", "3D x HOLOSTARS English"), ("attackshark", "X3"), ("attackshark", "G6"), ("attackshark", "G3"), ("attackshark", "X8"), ("atk", "AXE"), ("attackshark", "L30 PRO"), ("atk", "Mercury I")}
+
+
+# O site da Delux não tem lista de produtos legível por programa: endereços conferidos à mão na página oficial.
+DELUX = "https://www.deluxworld.com"
+FIXED = [
+    {"vendor": "delux", "names": ["M900 Pro", "M900 Pro 8K", "M900", "M900 Pro+", "M900 Ultra"], "page": DELUX + "/en-pro-detail-M900Pro.html", "kind": "mouse", "background": "transparent",
+     "variants": [{"color": c, "url": DELUX + urllib.parse.quote("/uploads/admin/image/" + p)} for c, p in (("black", "20240511/M900Pro黑(660X660).png"), ("white", "20240511/M900Pro白(660X660).png"), ("red", "20240511/M900Pro红(660X660).png"))]},
+]
 
 
 def get(url):
@@ -140,6 +148,7 @@ if __name__ == "__main__":
     for e in out:  # com cores nomeadas, a foto sem cor é só outro ângulo
         if e['vendor'] == 'logitech' and len(e['variants']) > 1:
             e['variants'] = [v for v in e['variants'] if v['color'] != 'default'] + ([v for v in e['variants'] if v['color'] == 'default'] if 'G915' in e['names'][0] else [])
+    out += FIXED
     with open(sys.argv[1], "w") as f:
         f.write('{"schema":1,"photos":[\n' + ",\n".join(json.dumps(e, ensure_ascii=False) for e in out) + "\n]}\n")
     from collections import Counter

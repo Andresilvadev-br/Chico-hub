@@ -39,6 +39,10 @@ impl SimOpener {
         let m = Arc::new(Mutex::new(m));
         (SimOpener { model: m.clone(), queue: Queue::default() }, m)
     }
+    /// Relatório que o aparelho manda por conta própria.
+    pub fn push(&self, r: &[u8]) {
+        self.queue.lock().push_back(r.to_vec());
+    }
 }
 
 impl HidOpener for SimOpener {
@@ -338,6 +342,32 @@ pub fn attack_shark() -> (SimOpener, Vec<HidIface>, Params, Arc<Mutex<SharkState
     let (o, h) = SimOpener::new(SharkState { dpi, rate: vec![6, 9, 1, 1, !1, 0, 0, 0, 0], allowed: 0 });
     o.queue.lock().push_back(vec![3, 0x55, 0x40, 1, 87]);
     (o, vec![iface(0x1D57, 0xFA60, 0x0A, 0, 2), iface(0x1D57, 0xFA60, 0x0B, 0, 2)], catalog(0x1D57, 0xFA60), h)
+}
+
+// Delux -------------------------------------------------------------------------------------------
+
+#[derive(Default)]
+pub struct DeluxState {
+    pub sent: usize,
+}
+impl Model for DeluxState {
+    fn routes(&self, i: &HidIface, _: &[u8]) -> bool {
+        i.usage_page == 0x0A
+    }
+    fn output(&mut self, _: &[u8]) -> Vec<Vec<u8>> {
+        self.sent += 1;
+        vec![]
+    }
+    fn set_feature(&mut self, _: &[u8]) -> Vec<Vec<u8>> {
+        self.sent += 1;
+        vec![]
+    }
+}
+/// O receptor anuncia o teclado das macros antes do mouse.
+pub fn delux(pid: u16) -> (SimOpener, Vec<HidIface>, Arc<Mutex<DeluxState>>) {
+    let (o, h) = SimOpener::new(DeluxState::default());
+    let i = vec![iface(0x1D57, pid, 1, 6, 0), iface(0x1D57, pid, 1, 2, 1), iface(0x1D57, pid, 0x0A, 0, 2), iface(0x1D57, pid, 0xFF00, 1, 2)];
+    (o, i, h)
 }
 
 // HyperX ------------------------------------------------------------------------------------------

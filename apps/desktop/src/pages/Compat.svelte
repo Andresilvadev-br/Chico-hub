@@ -1,8 +1,9 @@
 <script lang="ts">
+  import { KIND } from "../lib/kinds.ts";
   import { onMount } from "svelte";
   import { t } from "../lib/i18n.svelte.ts";
   import { app, title } from "../lib/state.svelte.ts";
-  import type { CatalogEntry, Device, Kind } from "../lib/types.ts";
+  import type { CatalogEntry, Device } from "../lib/types.ts";
   import Icon from "../ui/Icon.svelte";
 
   type Level = Device["level"];
@@ -12,13 +13,12 @@
     blue: ["Reconhecido", "Identificação e diagnóstico aqui; ajustes no software do fabricante."],
     gray: ["Fora do catálogo", "Só o que o Windows informa. Nenhum comando é enviado."],
   };
-  const KINDS: Record<Kind, string> = { mouse: "Mouse", keyboard: "Teclado", headset: "Headset", headphones: "Fone", microphone: "Microfone", controller: "Controle", webcam: "Webcam", monitor: "Monitor", mousepad: "Mousepad", audio_interface: "Interface de áudio", receiver: "Receptor", other: "Outro" };
   let list = $state<CatalogEntry[]>([]);
   let q = $state("");
   const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
   const found = $derived.by(() => {
     const w = norm(q).split(/\s+/).filter(Boolean);
-    return list.filter((e) => { const h = norm(`${e.vendor} ${e.model} ${t(KINDS[e.kind])} ${e.vid} ${e.pids.join(" ")}`); return w.every((x) => h.includes(x)); });
+    return list.filter((e) => { const h = norm(`${e.vendor} ${e.model} ${t(KIND[e.kind])} ${e.vid} ${e.pids.join(" ")}`); return w.every((x) => h.includes(x)); });
   });
   const native = $derived(list.filter((e) => e.protocol).length);
   onMount(async () => { list = (await app.run<CatalogEntry[]>("compat.catalog")) ?? []; });
@@ -40,7 +40,7 @@
         <label class="field search"><Icon name="search" size={16} /><input type="search" bind:value={q} placeholder={t("Procurar marca, modelo ou VID")} /></label></div>
       <div class="tbl"><table>
         <thead><tr><th>{t("Marca")}</th><th>{t("Modelo")}</th><th>{t("Tipo")}</th><th>VID:PID</th><th>{t("Nível")}</th></tr></thead>
-        <tbody>{#each found as e (e.vendor + e.model + e.vid + e.pids)}<tr><td>{e.vendor}</td><td>{t(e.model)}</td><td>{t(KINDS[e.kind])}</td><td class="num dim">{e.vid}:{e.pids[0]}{e.pids.length > 1 ? ` +${e.pids.length - 1}` : ""}</td><td>{@render badge(e.level)}</td></tr>{/each}</tbody>
+        <tbody>{#each found as e (e.vendor + e.model + e.vid + e.pids)}<tr><td>{e.vendor}</td><td>{t(e.model)}</td><td>{t(KIND[e.kind])}</td><td class="num dim">{e.vid}:{e.pids[0]}{e.pids.length > 1 ? ` +${e.pids.length - 1}` : ""}</td><td>{@render badge(e.level)}</td></tr>{/each}</tbody>
       </table></div>
       {#if list.length && !found.length}<p class="dim">{t("Nenhum modelo com esse nome. Um aparelho fora do catálogo ainda aparece no Início quando conectado.")}</p>{/if}
     </article>

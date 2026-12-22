@@ -112,6 +112,7 @@ impl Engine {
             }
             let active = e.state.lock().active.clone();
             e.write_profile(&active);
+            e.listen();
         });
         let e = self.clone();
         std::thread::spawn(move || {
@@ -142,6 +143,7 @@ impl Engine {
             }
             e.pending.store(false, Relaxed);
             e.refresh();
+            e.listen();
         });
     }
 
@@ -302,21 +304,85 @@ impl Engine {
         self.session(&b, &s, f)
     }
 
+    /// Alguns mouses só contam a bateria quando querem, a cada poucos segundos de uso. Logo depois de
+    /// conectar vale esperar por esse aviso; se o mouse estiver dormindo, a leitura periódica pega depois.
+    fn listen(&self) {
+        let generation = self.generation.load(Relaxed);
+        for _ in 0..20 {
+            let quiet: Vec<(String, bool)> = {
+                let s = self.state.lock();
+                let wants = |d: &&Device| d.connected && d.battery.is_none() && s.binds.get(&d.id).is_some_and(|b| chico_protocols::announces(&b.protocol.family));
+                s.devices.iter().filter(wants).map(|d| (d.id.clone(), !matches!(d.identification, Identification::Device | Identification::User))).collect()
+            };
+            if quiet.is_empty() || self.generation.load(Relaxed) != generation {
+                return;
+            }
+            for (id, unnamed) in quiet {
+                if !matches!(self.with(&id, |x| x.battery()), Ok(Some(_))) {
+                    continue;
+                }
+                if unnamed {
+                    // O mesmo aviso traz o modelo: refaz a ficha inteira.
+                    return self.refresh();
+                }
+                self.poll_battery();
+            }
+            std::thread::sleep(Duration::from_millis(500));
+        }
+    }
+
     fn probe(&self, mut d: Device, mut bind: Option<Bind>, wb: Option<u8>, session: Session, prev: Option<&Device>, mon: &[chico_platform::Monitor]) -> Probe {
         let data = self.store.device_data(&d.id);
         d.nickname = data["nickname"].as_str().map(Into::into);
-        if let Some(m) = data["model"].as_str().filter(|m| d.candidates.iter().any(|c| c == m)) {
+        // Aparelho fora do catálogo: tipo e modelo podem ser corrigidos por quem usa. Só muda a ficha e a
+        // foto; nenhum protocolo é escolhido a partir disso.
+        if d.identification == Identification::System {
+            if let Ok(k) = serde_json::from_value::<DeviceKind>(data["kind"].clone()) {
+                d.kind = k;
+            }
+            if let Some(m) = data["model"].as_str()
+                && let Some(v) = self.catalog.vendors.iter().find(|v| m.to_lowercase().starts_with(&format!("{} ", v.name.to_lowercase())))
+            {
+                d.model = group::strip(m, &v.name);
+                d.vendor = v.name.clone();
+                d.software = v.software.clone();
+                d.identification = Identification::User;
+            }
+        }
+        let passive = |b: &Option<Bind>| b.as_ref().is_some_and(|b| chico_protocols::passive(&b.protocol.family));
+        // O que o próprio aparelho já disse sobre si numa conexão anterior vale até ele falar de novo.
+        let told = data["told"].as_str().map(str::to_string);
+        if let Some(m) = data["model"].as_str().or(told.as_deref()).filter(|m| d.candidates.iter().any(|c| c == m)) {
             d.model = m.into();
-            d.identification = Identification::User;
+            d.identification = if data["model"].is_string() { Identification::User } else { Identification::Device };
             let e = self.catalog.devices.iter().find(|e| e.name == m && Some(e.vid) == d.vid && d.pid.is_some_and(|p| e.pids.contains(&p)));
-            if bind.is_none()
+            if (bind.is_none() || passive(&bind))
                 && let Some(p) = e.and_then(|e| e.protocol.clone())
             {
                 d.protocol = Some(p.family.clone());
                 bind = Some(Bind { protocol: p, ifaces: d.interfaces.clone(), slot: None });
             }
         }
+        // Quem escolheu o modelo à mão manda mais que o código recebido.
+        if passive(&bind) && d.connected && d.identification != Identification::User {
+            let name = self.session(bind.as_ref().unwrap(), &session, |x| x.info()).ok().and_then(|i| i.name).or_else(|| told.clone());
+            if let Some(n) = name {
+                if told.as_ref() != Some(&n) {
+                    let _ = self.store.patch_device(&d.id, json!({"told": n}));
+                }
+                d.model = n;
+                d.identification = Identification::Device;
+            }
+        }
         let entry = self.catalog.devices.iter().find(|e| e.name == d.model && Some(e.vid) == d.vid);
+        // Receptor de várias marcas: só com o modelo se sabe de quem é o aparelho.
+        if let Some(e) = entry.filter(|_| passive(&bind))
+            && let Some(v) = self.catalog.vendor(&e.vendor)
+        {
+            d.vendor = v.name.clone();
+            d.software = e.software.iter().chain(&v.software).cloned().collect();
+            d.note = e.note.clone();
+        }
         let mut controls = vec![];
         if let Some(b) = bind.as_ref().filter(|_| d.connected) {
             let r = self.session(b, &session, |x| {
@@ -324,7 +390,7 @@ impl Engine {
                     log::warn!("{}: {e}", d.model);
                     Default::default()
                 });
-                if let Some(n) = info.name {
+                if let Some(n) = info.name.filter(|_| !chico_protocols::passive(x.family())) {
                     d.model = n;
                     d.identification = Identification::Device;
                 }
@@ -557,10 +623,41 @@ impl Engine {
         self.apply(id, &v)
     }
 
+    /// Fotos de um fabricante cujo site não aceita leitura pela janela. Só busca endereços do catálogo embutido.
+    fn photo(&self, url: &str) -> Result<Value> {
+        const LIST: &str = include_str!("../../../catalog/photos.json");
+        const LIMIT: u64 = 16 << 20;
+        if !url.starts_with("https://www.deluxworld.com/") || !LIST.contains(&format!("\"url\": {}", json!(url))) {
+            return Err(Error::Untrusted(tr("endereço de foto fora do catálogo").into()));
+        }
+        let dir = self.dir.join("downloads");
+        let file = format!("foto-{}-{:x}", now_ms(), url.bytes().fold(0u32, |a, b| a.wrapping_mul(31).wrapping_add(b as u32)));
+        let stop = AtomicBool::new(false);
+        let path = chico_platform::download::fetch(
+            &chico_platform::download::Request { url, dir: &dir, file: &file, sha256: None },
+            &stop,
+            &mut |got, total| stop.store(got.max(total.unwrap_or(0)) > LIMIT, Relaxed),
+        );
+        let path = match path {
+            Ok(p) => p,
+            Err(e) => {
+                let _ = std::fs::remove_file(dir.join(format!("{file}.parcial")));
+                return Err(e);
+            }
+        };
+        let bytes = std::fs::read(&path);
+        let _ = std::fs::remove_file(&path);
+        Ok(json!(base64::Engine::encode(&base64::engine::general_purpose::STANDARD, bytes?)))
+    }
+
     // Bateria -------------------------------------------------------------------------------------
 
     fn poll_battery(&self) {
-        let ids: Vec<(String, bool)> = self.state.lock().devices.iter().filter(|d| d.connected && d.battery.is_some()).map(|d| (d.id.clone(), d.battery.as_ref().unwrap().source == "windows")).collect();
+        let ids: Vec<(String, bool)> = {
+            let s = self.state.lock();
+            let has = |d: &&Device| d.connected && (d.battery.is_some() || s.binds.get(&d.id).is_some_and(|b| chico_protocols::announces(&b.protocol.family)));
+            s.devices.iter().filter(has).map(|d| (d.id.clone(), d.battery.as_ref().is_some_and(|b| b.source == "windows"))).collect()
+        };
         if ids.is_empty() {
             return;
         }
@@ -811,11 +908,14 @@ impl Engine {
             }
             "devices.patch" => {
                 let p: Map<String, Value> = arg(a, "patch")?;
-                if let Some(k) = p.keys().find(|k| !["nickname", "finish", "model"].contains(&k.as_str())) {
+                if let Some(k) = p.keys().find(|k| !["nickname", "finish", "model", "kind"].contains(&k.as_str())) {
                     return Err(Error::Invalid(k.clone()));
                 }
+                if let Some(k) = p.get("kind").filter(|k| !k.is_null()) {
+                    serde_json::from_value::<DeviceKind>(k.clone())?;
+                }
                 let id = id()?;
-                let model = p.contains_key("model");
+                let model = p.contains_key("model") || p.contains_key("kind");
                 let nick = p.get("nickname").cloned();
                 self.store.patch_device(&id, Value::Object(p))?;
                 if model {
@@ -890,6 +990,7 @@ impl Engine {
                 self.install(arg(a, "id")?)?;
                 Value::Null
             }
+            "photo.fetch" => self.photo(&arg::<String>(a, "url")?)?,
             "drivers.open" => {
                 self.open_software(&arg::<String>(a, "id")?, arg::<String>(a, "what")? == "page")?;
                 Value::Null

@@ -1,8 +1,9 @@
 <script lang="ts">
   import { t } from "../lib/i18n.svelte.ts";
   import { go } from "../lib/nav.ts";
+  import { KIND } from "../lib/kinds.ts";
   import { finishesOf, modelOf, skinsOf } from "../lib/models.ts";
-  import { photosOf } from "../lib/photo.ts";
+  import { knownModels, photosOf } from "../lib/photo.ts";
   import { app, text, title } from "../lib/state.svelte.ts";
   import type { Device, Finish, Group } from "../lib/types.ts";
   import Controls from "../ui/Controls.svelte";
@@ -28,9 +29,14 @@
     device.finish = f;
     void app.api.patchDevice(device.id, { finish: f });
   }
-  async function patch(p: Partial<Pick<Device, "nickname" | "model">>) {
+  async function patch(p: Partial<Pick<Device, "nickname" | "model" | "kind">>) {
     try { await app.api.patchDevice(device.id, p); } catch (e) { app.say(text(e), true); }
   }
+  /** Só quem não foi reconhecido pelo catálogo nem se apresentou pode ser corrigido à mão. */
+  const fixable = $derived(device.vid !== null && device.kind !== "monitor" && !device.candidates.length && (device.identification === "system" || device.identification === "user"));
+  const KINDS = ["mouse", "keyboard", "headset", "microphone", "controller", "webcam", "mousepad"] as const;
+  const named = $derived(`${device.vendor} ${device.model}`);
+  const models = $derived(fixable ? knownModels(device.kind) : []);
   const hex = (n: number | null) => (n === null ? "" : n.toString(16).toUpperCase().padStart(4, "0"));
   const SOURCE = { device: "Informado pelo próprio aparelho", catalog: "Catálogo do CHICO HUB", system: "Nome dado pelo Windows", user: "Confirmado por você", ambiguous: "Mais de um modelo possível" };
   const facts = $derived(([
@@ -75,7 +81,14 @@
     {#snippet extra()}
       {#if device.candidates.length}
         <div class="sec"><div class="q"><h2>{t("Qual é o seu modelo?")}</h2><p class="dim">{t("Estes modelos usam a mesma identificação USB. Confirme para liberar os ajustes certos.")}</p></div>
-          <Menu label={t("Modelo")} value={device.identification === "user" ? device.model : ""} options={[{ value: "", label: t("Não sei") }, ...device.candidates.map((c) => ({ value: c, label: c }))]} onselect={(v) => patch({ model: (v || null) as string })} /></div>
+          <Menu label={t("Modelo")} value={device.identification === "user" || device.identification === "device" ? device.model : ""} options={[{ value: "", label: t("Não sei") }, ...device.candidates.map((c) => ({ value: c, label: c }))]} onselect={(v) => patch({ model: (v || null) as string })} /></div>
+      {/if}
+      {#if fixable}
+        <div class="sec"><div class="q"><h2>{t("Este aparelho está certo?")}</h2><p class="dim">{t("Ele não está no catálogo, então o tipo foi deduzido do que o Windows informa. Corrija se estiver errado.")}</p></div>
+          <div class="fix">
+            <Menu label={t("Tipo")} value={device.kind} options={KINDS.map((k) => ({ value: k, label: t(KIND[k]) }))} onselect={(kind) => patch({ kind, model: null as unknown as string })} />
+            {#if models.length}<Menu label={t("Modelo")} value={models.includes(named) ? named : ""} options={[{ value: "", label: t("Outro modelo") }, ...models.map((m) => ({ value: m, label: m }))]} onselect={(v) => patch({ kind: device.kind, model: (v || null) as string })} />{/if}
+          </div></div>
       {/if}
       {#if device.groups.includes("audio")}<div class="sec link"><p>{t("Volume, silêncio e rotas deste aparelho ficam na página Áudio.")}</p><button class="btn" onclick={() => go({ name: "audio" })}>{t("Abrir Áudio")}</button></div>{/if}
       <div class="sec">
@@ -101,6 +114,7 @@
   .sw button { width: 22px; height: 22px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.18); }
   .sw [aria-checked="true"] { outline: 2px solid var(--text); outline-offset: 2px; }
   .q { display: grid; gap: 4px; }
+  .fix { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
   .link { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
   .nick { display: grid; grid-template-columns: 160px minmax(0, 340px); align-items: center; }
   dl { display: grid; gap: 10px; margin: 0; }

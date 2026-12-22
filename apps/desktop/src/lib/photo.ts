@@ -6,11 +6,17 @@ import catalog from "../../../../catalog/photos.json";
 import type { Device } from "./types.ts";
 
 export interface Variant { color: string; url: string }
-interface Entry { vendor: string; names: string[]; background: string; variants: Variant[] }
+interface Entry { vendor: string; names: string[]; page: string; kind?: string; background: string; variants: Variant[] }
 
 const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, "");
 const index = new Map<string, Entry>();
-for (const e of catalog.photos as Entry[]) for (const n of e.names) index.set(`${norm(e.vendor)}|${norm(n)}`, e);
+/** Fotos com vãos vazados. Vale o tipo do produto fotografado: o Windows pode chamar um headset de microfone. */
+const hollow = new Set<string>();
+const large = (url: string) => url.replace(/([?&]width=)\d+/, (_, k) => `${k}2400`).replace(/\/w_\d+,c_limit/, "/w_2400,c_limit");
+for (const e of catalog.photos as Entry[]) {
+  for (const n of e.names) index.set(`${norm(e.vendor)}|${norm(n)}`, e);
+  if (/headset|headphone/.test(e.kind ?? e.page)) for (const v of e.variants) hollow.add(large(v.url));
+}
 
 /** Só vale nome igual ao do catálogo: foto de modelo parecido seria informação errada. */
 export function photosOf(d: Pick<Device, "vendor" | "model">): Variant[] {
@@ -19,9 +25,15 @@ export function photosOf(d: Pick<Device, "vendor" | "model">): Variant[] {
   return (index.get(`${v}|${norm(d.model)}`) ?? (code ? index.get(`${v}|${norm(code)}`) : undefined))?.variants ?? [];
 }
 
+const BRANDS: Record<string, string> = { logitech: "Logitech", hyperx: "HyperX", redragon: "Redragon", attackshark: "Attack Shark", atk: "ATK", vxe: "VXE", delux: "Delux" };
+const typed = (e: Entry) => e.kind ?? /headset|mouse|keyboard/.exec(e.page)?.[0];
+/** Modelos com foto, para quem precisa dizer qual é o seu. */
+export const knownModels = (kind: string): string[] =>
+  [...new Set((catalog.photos as Entry[]).filter((e) => typed(e) === (kind === "headphones" ? "headset" : kind)).map((e) => `${BRANDS[e.vendor] ?? e.vendor} ${e.names[0]}`))].sort((a, b) => a.localeCompare(b, "pt", { numeric: true }));
+
 /** Mesmo arquivo em até 2400 px. Os servidores dos fabricantes nunca ampliam além do original. */
 export function bigger(url: string): string | null {
-  const out = url.replace(/([?&]width=)\d+/, (_, k) => `${k}2400`).replace(/\/w_\d+,c_limit/, "/w_2400,c_limit");
+  const out = large(url);
   return out === url ? null : out;
 }
 
@@ -51,29 +63,45 @@ export function toneOf(d?: Pick<Device, "vendor" | "model" | "finish">): string 
   return tones.get((v.find((x) => x.color === d!.finish) ?? v[0])?.url ?? "") || undefined;
 }
 
-const STORE = "photos-v1";
+const STORE = "photos-v2";
 
-/** Endereço local da foto já recortada. Rejeita se a foto não puder ser obtida. `holes`: há vãos vazados (headsets). */
-export function photo(url: string, holes = false): Promise<string> {
+/** Endereço local da foto já recortada. Rejeita se a foto não puder ser obtida. */
+export function photo(url: string): Promise<string> {
   let p = ready.get(url);
   if (!p) {
-    p = load(url, holes).then(URL.createObjectURL);
+    p = load(url).then(URL.createObjectURL);
     ready.set(url, p);
     p.then((s) => done.set(url, s), () => ready.delete(url));
   }
   return p;
 }
 
-async function load(url: string, holes: boolean): Promise<Blob> {
+let tidy = false;
+async function load(url: string): Promise<Blob> {
+  if (!tidy) {
+    tidy = true;
+    // Recortes feitos por versões anteriores.
+    void caches.keys().then((all) => all.filter((k) => k.startsWith("photos-") && k !== STORE).forEach((k) => void caches.delete(k)));
+  }
   const store = await caches.open(STORE);
   const hit = await store.match(url);
   if (hit) return hit.blob();
+  const out = await cut(await fetched(url), hollow.has(large(url)));
+  await store.put(url, new Response(out, { headers: { "content-type": out.type } }));
+  return out;
+}
+
+async function fetched(url: string): Promise<Blob> {
+  // Este site não libera a leitura por página web: quem baixa é o motor, que só aceita este endereço.
+  if (!import.meta.env.DEV && url.startsWith("https://www.deluxworld.com/")) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    const raw = atob(await invoke<string>("call", { cmd: "photo.fetch", args: { url } }));
+    return new Blob([Uint8Array.from(raw, (c) => c.charCodeAt(0))]);
+  }
   // Em desenvolvimento passa pelo servidor local, que só aceita endereços do catálogo.
   const r = await fetch(import.meta.env.DEV ? `/photo?u=${encodeURIComponent(url)}` : url, { credentials: "omit", referrerPolicy: "no-referrer" });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  const out = await cut(await r.blob(), holes);
-  await store.put(url, new Response(out, { headers: { "content-type": out.type } }));
-  return out;
+  return r.blob();
 }
 
 /* Um worker só, criado quando há foto nova e encerrado quando a fila esvazia. */

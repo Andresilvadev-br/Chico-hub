@@ -365,3 +365,69 @@ fn screen_mode_waits_for_confirmation() {
     assert_eq!(now(), (m(1920, 1080, 144), 0), "confirmado não volta");
     assert!(l.sys.w.lock().log.last().unwrap().contains("save: true"));
 }
+
+/// Receptor de várias marcas que anuncia o teclado das macros antes do mouse.
+#[test]
+fn delux_names_itself_and_reports_charge() {
+    let (o, i, h) = sim::delux(0xFA60);
+    let l = lab(o.clone(), i, "2.4G Wireless Receiver");
+    let d = first(&l);
+    assert_eq!((d["kind"].as_str(), d["identification"].as_str()), (Some("mouse"), Some("ambiguous")), "{d}");
+    assert!(d["battery"].is_null() && d["candidates"].as_array().unwrap().iter().any(|c| c == "M900 Pro"));
+    o.push(&[3, 0x3D, 0x40, 1, 64]);
+    l.e.listen();
+    let d = first(&l);
+    assert_eq!((d["vendor"].as_str(), d["model"].as_str(), d["identification"].as_str()), (Some("Delux"), Some("M900 Pro"), Some("device")), "{d}");
+    assert_eq!((d["battery"]["percent"].as_u64(), d["level"].as_str()), (Some(64), Some("yellow")));
+    // Dormindo, continua com o nome que ele mesmo deu e a última carga.
+    l.e.refresh();
+    let d = first(&l);
+    assert_eq!((d["model"].as_str(), d["battery"]["percent"].as_u64()), (Some("M900 Pro"), Some(64)));
+    // A leitura periódica acompanha a carga.
+    o.push(&[3, 0x3D, 0x40, 1, 63]);
+    l.e.poll_battery();
+    assert_eq!(first(&l)["battery"]["percent"], 63);
+    // Escolha à mão vence o código recebido.
+    call(&l, "devices.patch", json!({"device": d["id"], "patch": {"model": "M900 Pro 8K"}})).unwrap();
+    assert_eq!(first(&l)["model"], "M900 Pro 8K");
+    assert_eq!(h.lock().sent, 0);
+}
+
+#[test]
+fn cable_and_unknown_numbers_of_the_same_family_work() {
+    let (o, i, _) = sim::delux(0xFA24);
+    let d = first(&lab(o, i, "Wired Gaming Mouse"));
+    assert_eq!((d["kind"].as_str(), d["vendor"].as_str(), d["model"].as_str()), (Some("mouse"), Some("Delux"), Some("M900 Pro")), "{d}");
+    // Número ainda não catalogado: o mouse se apresenta do mesmo jeito.
+    let (o, i, _) = sim::delux(0xFA99);
+    o.push(&[3, 0x3D, 0x40, 1, 40]);
+    let d = first(&lab(o, i, "2.4G Wireless Receiver"));
+    assert_eq!((d["kind"].as_str(), d["model"].as_str(), d["battery"]["percent"].as_u64()), (Some("mouse"), Some("M900 Pro"), Some(40)), "{d}");
+    assert_eq!(d["vendor"], "Delux", "{d}");
+}
+
+#[test]
+fn unknown_device_can_be_corrected_by_hand() {
+    let (o, mut i, _) = sim::delux(0x0001);
+    i.truncate(2);
+    i.iter_mut().for_each(|x| x.vid = 0x1234);
+    let l = lab(o, i, "2.4G Wireless Receiver");
+    let d = first(&l);
+    assert_eq!(d["kind"], "keyboard");
+    let patch = |p: Value| call(&l, "devices.patch", json!({"device": d["id"], "patch": p}));
+    assert!(patch(json!({"kind": "geladeira"})).is_err());
+    patch(json!({"kind": "mouse", "model": "Delux M900 Pro"})).unwrap();
+    let n = first(&l);
+    assert_eq!((n["kind"].as_str(), n["vendor"].as_str(), n["model"].as_str(), n["protocol"].as_str()), (Some("mouse"), Some("Delux"), Some("M900 Pro"), None), "{n}");
+    patch(json!({"kind": null, "model": null})).unwrap();
+    assert_eq!(first(&l)["kind"], "keyboard");
+}
+
+#[test]
+fn photos_outside_the_catalog_are_refused() {
+    let (o, i, _) = sim::superlight2();
+    let l = lab(o, i, "x");
+    for u in ["https://www.deluxworld.com/outra.png", "https://exemplo.com/a.png", "file:///etc/passwd"] {
+        assert!(matches!(call(&l, "photo.fetch", json!({"url": u})), Err(Error::Untrusted(_))), "{u}");
+    }
+}
