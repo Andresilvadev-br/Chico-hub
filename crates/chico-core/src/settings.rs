@@ -23,8 +23,6 @@ pub struct Settings {
     pub ignored_updates: Vec<String>,
     /// Pacotes de dispositivo sem assinatura aprovados pelo usuário (SHA-256).
     pub approved_packs: Vec<String>,
-    pub openrgb: bool,
-    pub openrgb_port: u16,
     pub battery_history_days: u16,
 }
 
@@ -63,8 +61,6 @@ impl Default for Settings {
             auto_profiles: true,
             ignored_updates: vec![],
             approved_packs: vec![],
-            openrgb: false,
-            openrgb_port: 6742,
             battery_history_days: 180,
         }
     }

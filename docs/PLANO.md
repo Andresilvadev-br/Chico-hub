@@ -14,11 +14,9 @@ apps/desktop          Tauri 2 + Svelte 5 (interface, bandeja, notificações)
   └─ crates/chico-engine     serviços + despachante JSON de comandos + barramento de eventos
        ├─ chico-core         modelos, validação, SQLite, catálogo, assinaturas, bateria, perfis
        ├─ chico-protocols    HidIo + HID++, Razer, Compx/VXE, Attack Shark, HyperX, VIA, declarativo
-       ├─ chico-platform     Windows: SetupAPI/CfgMgr, drivers, software, WUA, EDID, DDC/CI, Raw Input
-       ├─ chico-audio        DSP puro + Core Audio/WASAPI + ponte Equalizer APO
-       └─ chico-rgb          motor de efeitos + cliente OpenRGB SDK
-tools/chico-cli       sondagem e auditoria em linha de comando, geração de chaves e assinatura
-tools/devserver       MESMO motor sobre HTTP com dispositivos simulados (nunca empacotado)
+       └─ chico-platform     Windows: SetupAPI/CfgMgr, drivers, EDID, modos de tela, HDR, DDC/CI, Raw Input, Core Audio/WASAPI, atalhos e ícones
+tools/ci              instalação, teste e atualização em Windows real
+tools/ui-audit.mjs    telas em 8 resoluções × 5 escalas; tools/ui-stress.mjs uso pesado e memória
 catalog/              fabricantes, dispositivos e softwares oficiais (JSON)
 vendor/ultra-motion-x SDK web compilado do repositório Ultra Motion X
 ```
@@ -45,6 +43,6 @@ descrevem um protocolo simples com modelos de relatório validados. Nada é reco
 | Risco | Resposta |
 |---|---|
 | Não há hardware físico neste ambiente | Simuladores byte a byte nos testes; matriz física separada e em aberto em `docs/VALIDACAO_FISICA.md` |
-| Processamento global de áudio exige APO assinado | Integração com Equalizer APO (interface de configuração documentada); a cadeia própria atua no microfone em tempo real |
+| Processar todo o som do PC exige um driver de áudio assinado | Não é feito. Volume, rotas e espectro usam o Core Audio; equalização só existe nos headsets HyperX com protocolo público |
 | Delux não publica protocolo | Reconhecimento, diagnóstico e software oficial; nenhum controle nativo é declarado |
 | Troca de dispositivo de áudio padrão não tem API pública | Usa `IPolicyConfig` (não documentada, usada por utilitários consolidados) e marca como experimental |

@@ -51,8 +51,8 @@
 </div>
 
 <style>
-  .cw { display: grid; grid-template-columns: clamp(150px, 17cqw, 230px) minmax(0, 1fr); align-items: center; gap: clamp(18px, 2.4cqw, 36px); }
-  .disc { position: relative; aspect-ratio: 1; border-radius: 50%; cursor: crosshair; touch-action: none; background: radial-gradient(closest-side, #fff, transparent), conic-gradient(#f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12), 0 0 60px -14px var(--now); transition: box-shadow 0.28s; }
+  .cw { display: grid; grid-template-columns: clamp(138px, 34cqw - 208px, 230px) minmax(0, 1fr); align-items: center; gap: clamp(14px, 2.4cqw, 36px); }
+  .disc { position: relative; aspect-ratio: 1; border-radius: 50%; cursor: crosshair; touch-action: none; background: radial-gradient(closest-side, #fff, transparent), conic-gradient(#f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12), 0 0 34px -12px var(--now); transition: box-shadow 0.28s; }
   .disc i { position: absolute; width: 24px; height: 24px; margin: -12px; border-radius: 50%; background: var(--now); border: 3px solid #fff; box-shadow: 0 2px 8px rgb(0 0 0 / 0.5); transition: scale 0.14s var(--ease); }
   .disc:not(.held) i { transition: scale 0.14s var(--ease), left 0.28s var(--ease), top 0.28s var(--ease); }
   .held i { scale: 1.3; }

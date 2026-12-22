@@ -86,7 +86,10 @@ async function run([W, H], scale) {
   const look = async (state, ms = 650) => {
     await p.waitForTimeout(ms);
     views++;
-    note(state, await p.evaluate(inspect));
+    let bad = await p.evaluate(inspect);
+    // Movimento de entrada ainda em curso não é defeito: só conta o que continua errado depois de assentar.
+    if (bad.length) { await p.waitForTimeout(700); const again = await p.evaluate(inspect); bad = bad.filter((x) => again.includes(x)); }
+    note(state, bad);
     if (scale === 1 || (W === 1920 && scale === 1.5) || (W === 1280 && scale === 2)) await p.screenshot({ path: `${out}/${tag}-${state}.png`, scale: "css" });
   };
   const step = async (state, f) => { try { await f(); } catch (e) { note(state, [`não abriu: ${e.message.split("\n")[0]}`]); } };
