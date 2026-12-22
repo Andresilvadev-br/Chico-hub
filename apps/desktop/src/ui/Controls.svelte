@@ -40,7 +40,7 @@
     if (v === null || v === undefined) return "–";
     if (c.type === "toggle") return t(v ? "Ligado" : "Desligado");
     if (c.type === "choice") return t(c.options.find((o) => o.value === v)?.label ?? String(v));
-    if (c.type === "dpi_stages") { const d = v as DpiConfig; return String(d.stages[d.active]?.x); }
+    if (c.type === "dpi_stages") { const d = v as DpiConfig; return c.value === null ? d.stages.map((s) => s.x).join(" / ") : String(d.stages[d.active]?.x); }
     if (c.type === "color") return String(v);
     if (c.type === "display_mode") { const m = v as ScreenMode; return `${m.w} × ${m.h}, ${m.hz} Hz`; }
     return `${v} ${c.unit}`.trim();
