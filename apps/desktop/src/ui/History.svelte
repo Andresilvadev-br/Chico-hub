@@ -28,6 +28,8 @@
     for (let at = d.getTime(); at < end; at += step) out.push(at);
     return out;
   });
+  /** Pelo menos 62 px por legenda, para não se sobreporem. */
+  const every = $derived(Math.max(1, Math.ceil((ticks.length * 62) / (w - L - R))));
   const label = (at: number) => new Intl.DateTimeFormat(locale, days <= 1 ? { hour: "2-digit", minute: "2-digit" } : { weekday: "short", day: "numeric" }).format(at);
   const full = (at: number) => new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(at);
   function move(e: PointerEvent) {
@@ -42,7 +44,7 @@
     {#each [0, 50, 100] as p (p)}
       <line x1={L} x2={w - R} y1={y(p)} y2={y(p)} class="grid" /><text x={L - 8} y={y(p) + 4} text-anchor="end">{p}%</text>
     {/each}
-    {#each ticks as at (at)}{#if x(at) > L + 14 && x(at) < w - R - 20}<text x={x(at)} y={H - 6} text-anchor="middle">{label(at)}</text>{/if}{/each}
+    {#each ticks.filter((_, i) => i % every === 0) as at (at)}{#if x(at) > L + 14 && x(at) < w - R - 20}<text x={x(at)} y={H - 6} text-anchor="middle">{label(at)}</text>{/if}{/each}
     {#each runs as r (r[0]!.at)}
       {#if r.length > 1}<path d={`M${r.map((d) => `${x(d.at).toFixed(1)} ${y(d.percent).toFixed(1)}`).join("L")}`} />
       {:else}<circle cx={x(r[0]!.at)} cy={y(r[0]!.percent)} r="4" />{/if}

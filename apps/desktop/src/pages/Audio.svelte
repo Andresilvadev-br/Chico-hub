@@ -260,4 +260,10 @@
   .set { color: var(--accent-text); padding: 4px 0; }
   .set:hover { text-decoration: underline; }
   @media (max-width: 1150px) { .board { grid-template-columns: minmax(330px, 1fr) 70px minmax(300px, 1fr); } }
+  /* Sem largura para os fios: as saídas descem e cada envio é escolhido no menu do cartão. */
+  @media (max-width: 900px) {
+    .board { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+    .right { grid-column: 1; position: static; }
+    svg, .port, .ports, .in { display: none; }
+  }
 </style>

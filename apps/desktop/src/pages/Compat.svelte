@@ -37,7 +37,7 @@
     <article class="card">
       <div class="find"><h2>{t("Catálogo")}</h2>
         <p class="dim num">{t("{n} modelos com ajustes, {m} só reconhecidos", { n: native, m: list.length - native })}</p>
-        <label class="in search"><Icon name="search" size={16} /><input type="search" bind:value={q} placeholder={t("Procurar marca, modelo ou VID")} /></label></div>
+        <label class="field search"><Icon name="search" size={16} /><input type="search" bind:value={q} placeholder={t("Procurar marca, modelo ou VID")} /></label></div>
       <div class="tbl"><table>
         <thead><tr><th>{t("Marca")}</th><th>{t("Modelo")}</th><th>{t("Tipo")}</th><th>VID:PID</th><th>{t("Nível")}</th></tr></thead>
         <tbody>{#each found as e (e.vendor + e.model + e.vid + e.pids)}<tr><td>{e.vendor}</td><td>{t(e.model)}</td><td>{t(KINDS[e.kind])}</td><td class="num dim">{e.vid}:{e.pids[0]}{e.pids.length > 1 ? ` +${e.pids.length - 1}` : ""}</td><td>{@render badge(e.level)}</td></tr>{/each}</tbody>
@@ -63,4 +63,5 @@
   .search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--text); user-select: text; }
   .tbl { overflow-x: auto; margin: 0 -8px; }
   tr { content-visibility: auto; }
+  @media (max-width: 1000px) { li { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 20px; } .why { grid-column: 1 / -1; } .search { margin: 0; width: 100%; } }
 </style>

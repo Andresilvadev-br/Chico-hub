@@ -41,10 +41,12 @@
     value.stages.splice(i, 1);
     if (value.active >= value.stages.length || value.active > i) value.active = Math.max(0, value.active - 1);
   }
-  const ticks = $derived([100, 200, 400, 800, 1600, 3200, 6400, 12800, 25600].filter((d) => d >= min && d <= max));
+  let w = $state(600);
+  const marks = $derived([100, 200, 400, 800, 1600, 3200, 6400, 12800, 25600].filter((d) => d >= min && d <= max));
+  const ticks = $derived(marks.filter((_, i) => i % Math.max(1, Math.ceil((marks.length * 46) / w)) === 0));
 </script>
 
-<div class="track" bind:this={track}>
+<div class="track" bind:this={track} bind:clientWidth={w}>
   <div class="line"></div>
   {#each ticks as d (d)}<span class="tick num" style:left={`${pos(d)}%`}>{d}</span>{/each}
   {#each value.stages as s, i (i)}

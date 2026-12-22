@@ -65,7 +65,7 @@
       {#if device.groups.includes("audio")}<div class="sec link"><p>{t("Volume, silêncio e rotas deste aparelho ficam na página Áudio.")}</p><button class="btn" onclick={() => go({ name: "audio" })}>{t("Abrir Áudio")}</button></div>{/if}
       <div class="sec">
         <h2>{t("Sobre este aparelho")}</h2>
-        <label class="nick"><span class="dim">{t("Apelido")}</span><input class="in" value={device.nickname ?? ""} placeholder={device.model} maxlength="40" onchange={(e) => patch({ nickname: e.currentTarget.value.trim() || null })} /></label>
+        <label class="nick"><span class="dim">{t("Apelido")}</span><input class="field" value={device.nickname ?? ""} placeholder={device.model} maxlength="40" onchange={(e) => patch({ nickname: e.currentTarget.value.trim() || null })} /></label>
         <dl>{#each facts as [k, v] (k)}<div><dt class="dim">{t(k)}</dt><dd class="num">{v}</dd></div>{/each}</dl>
         {#if device.driver.problem}<p class="bad">{t("Problema {n} no Gerenciador de Dispositivos", { n: device.driver.problem })}</p>{/if}
       </div>
@@ -91,4 +91,5 @@
   dl { display: grid; gap: 10px; margin: 0; }
   dl div { display: grid; grid-template-columns: 160px minmax(0, 1fr); }
   dd { margin: 0; user-select: text; overflow-wrap: anywhere; }
+  @media (max-width: 1000px) { section, section.wide { grid-template-columns: minmax(230px, 0.6fr) minmax(0, 1fr); } .nick, dl div { grid-template-columns: minmax(0, 1fr); gap: 4px; } .link { flex-wrap: wrap; } }
 </style>

@@ -52,12 +52,12 @@
               {#if !app.settings.auto_profiles}<p class="warn">{t("A troca automática de perfis está desligada nas Configurações.")}</p>{/if}
               <ul class="exes">{#each p.executables as x (x)}<li>{x}<button aria-label={`${t("Remover")}: ${x}`} onclick={() => save({ executables: p.executables.filter((y) => y !== x) })}><Icon name="close" size={14} /></button></li>{/each}</ul>
               <div class="add">
-                <input class="in" placeholder="cs2.exe" aria-label={t("Nome do programa")} onkeydown={(e) => { if (e.key === "Enter") { addExe(e.currentTarget.value); e.currentTarget.value = ""; } }} />
+                <input class="field" placeholder="cs2.exe" aria-label={t("Nome do programa")} onkeydown={(e) => { if (e.key === "Enter") { addExe(e.currentTarget.value); e.currentTarget.value = ""; } }} />
                 <button class="btn" onclick={() => file.click()}>{t("Escolher programa")}</button>
                 <input type="file" accept=".exe" hidden bind:this={file} onchange={() => { addExe(file.files?.[0]?.name ?? ""); file.value = ""; }} />
               </div>
               <div class="line"><div><h3>{t("Prioridade")}</h3><p class="dim">{t("Com dois programas abertos, vale o perfil de número maior.")}</p></div>
-                <input class="in prio num" type="number" min="0" max="99" value={p.priority} aria-label={t("Prioridade")} onchange={(e) => save({ priority: Math.min(99, Math.max(0, Math.round(+e.currentTarget.value || 0))) })} /></div>
+                <input class="field prio num" type="number" min="0" max="99" value={p.priority} aria-label={t("Prioridade")} onchange={(e) => save({ priority: Math.min(99, Math.max(0, Math.round(+e.currentTarget.value || 0))) })} /></div>
             </article>
           {/if}
           <article class="card">
@@ -100,7 +100,8 @@
   .exes li { display: flex; align-items: center; gap: 4px; height: 34px; padding: 0 4px 0 13px; border-radius: 9px; background: var(--raised); border: 1px solid var(--line); }
   .exes button { display: grid; place-items: center; width: 26px; height: 28px; color: var(--dim); }
   .add { display: flex; gap: 8px; }
-  .add .in { flex: 1; max-width: 320px; }
-  .prio { width: 78px; text-align: right; }
+  .add .field { flex: 1; max-width: 320px; }
+  .line .prio { width: 78px; text-align: right; }
   .saved li { display: flex; justify-content: space-between; gap: 20px; padding: 10px 0; border-top: 1px solid var(--line); }
+  @media (max-width: 1000px) { .cols { grid-template-columns: 180px minmax(0, 1fr); } .line { flex-wrap: wrap; gap: 12px; } .line > div { flex: 1 1 240px; } }
 </style>

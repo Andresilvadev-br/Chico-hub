@@ -157,4 +157,6 @@
   .stick i { position: absolute; width: 18px; height: 18px; margin: -9px; border-radius: 50%; background: var(--accent); }
   .stick span { position: absolute; top: calc(100% + 6px); left: 0; right: 0; text-align: center; font-size: 13px; }
   .tones { display: flex; gap: 10px; flex-wrap: wrap; }
+  @media (max-width: 1000px) { .two { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 860px) { .kb { overflow-x: auto; } .board { width: 780px; font-size: 10px; } }
 </style>

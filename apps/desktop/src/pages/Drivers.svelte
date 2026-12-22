@@ -117,4 +117,5 @@
   .more { justify-self: start; color: var(--dim); }
   .more :global(svg) { transition: transform 0.2s; }
   .more[aria-expanded="true"] :global(svg) { transform: rotate(180deg); }
+  @media (max-width: 900px) { .soft { grid-template-columns: minmax(0, 1fr); } .acts { flex-wrap: wrap; margin-left: -14px; } }
 </style>

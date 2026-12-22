@@ -24,4 +24,5 @@
   .card { display: grid; grid-template-columns: minmax(200px, 0.42fr) minmax(0, 1fr); gap: calc(var(--gap) * 1.5); }
   .id { text-align: center; }
   .pic { display: block; height: 170px; margin-bottom: 10px; }
+  @media (max-width: 760px) { .card { grid-template-columns: minmax(0, 1fr); } .pic { height: 120px; } }
 </style>
