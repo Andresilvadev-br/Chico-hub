@@ -99,7 +99,7 @@
     {#if app.softwareError}<div class="empty"><StepIcon step="fail" /><h2>{app.softwareError}</h2><button class="btn" onclick={look}>{t("Tentar de novo")}</button></div>
     {:else if !list}<div class="empty"><StepIcon step="search" busy /><h2>{t("Procurando programas e drivers")}</h2></div>
     {:else}
-      {#each mine as s (s.id)}{@render item(s)}{:else}<p class="dim">{t("Nenhum software de fabricante instalado ou indicado para os seus aparelhos.")}</p>{/each}
+      {#each mine as s (s.id)}{@render item(s)}{:else}<p class="dim lone">{t("Nenhum software de fabricante instalado ou indicado para os seus aparelhos.")}</p>{/each}
       <h2 class="sub">{t("Drivers em uso no Windows")}</h2>
       {#if app.devices.length}
         <div class="card tbl"><table>
@@ -150,4 +150,5 @@
   .more :global(svg), .exp :global(svg) { transition: transform 0.22s var(--ease); }
   .more[aria-expanded="true"] :global(svg), .exp[aria-expanded="true"] :global(svg) { transform: rotate(180deg); }
   @container page (max-width: 762px) { .soft { grid-template-columns: 52px minmax(0, 1fr); } .acts { grid-column: 2; flex-wrap: wrap; margin-top: 8px; } .det { grid-column: 1 / -1; } }
+  .lone { padding: 6px 4px; }
 </style>

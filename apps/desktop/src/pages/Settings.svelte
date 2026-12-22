@@ -96,6 +96,7 @@
   .line { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 38px; }
   .line p { max-width: 52ch; font-size: 14px; }
   .line .seg { flex: none; }
+  .stack .seg button { padding: 0 7px; font-size: 14px; }
   .stack { display: grid; gap: 10px; }
   .stack p { font-size: 14px; }
   .see { justify-self: start; }
