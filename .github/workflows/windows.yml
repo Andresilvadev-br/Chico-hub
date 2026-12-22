@@ -71,7 +71,7 @@ jobs:
           $extra = @()
           if ($env:TAURI_SIGNING_PRIVATE_KEY) { "signed=true" >> $env:GITHUB_OUTPUT }
           else {
-            "::warning::Sem o segredo TAURI_SIGNING_PRIVATE_KEY: instalador gerado, atualização não publicada."
+            "::warning::Sem o segredo TAURI_SIGNING_PRIVATE_KEY: instalador gerado, a versão fica em rascunho até ser assinada."
             '{"bundle":{"createUpdaterArtifacts":false}}' | Set-Content nosign.json
             $extra = @('--config', 'nosign.json')
           }
@@ -117,7 +117,8 @@ jobs:
   publicar:
     name: Publicar versão
     needs: [verificar, instalador, atualizacao]
-    if: needs.instalador.outputs.signed == 'true' && github.ref_name == github.event.repository.default_branch
+    # Com o segredo da chave, publica direto. Sem ele, deixa um rascunho para ser assinado fora daqui.
+    if: github.ref_name == github.event.repository.default_branch
     runs-on: windows-latest
     permissions: { contents: write }
     steps:
@@ -128,4 +129,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.instalador.outputs.version }}
+          SIGNED: ${{ needs.instalador.outputs.signed }}
         run: tools/ci/publicar.ps1
