@@ -140,6 +140,9 @@ pub struct Device {
     pub links: Vec<String>,
     /// Por que não há controle nativo, quando for o caso.
     pub note: Option<String>,
+    /// Como o próprio aparelho se apresentou, com o código que ele manda.
+    #[serde(default)]
+    pub announced: Option<String>,
 }
 
 impl Device {

@@ -31,6 +31,13 @@ struct Bind {
     ifaces: Vec<HidIface>,
     slot: Option<u8>,
 }
+impl Bind {
+    /// Mesma ligação física. O que o aparelho contou de si no caminho não encerra a conversa com ele.
+    fn same(&self, new: &Bind) -> bool {
+        let params = |b: &Bind| b.protocol.params.iter().filter(|(k, _)| !k.starts_with("told")).map(|(k, v)| (k.clone(), v.clone())).collect::<Vec<_>>();
+        (&self.protocol.family, &self.ifaces, self.slot) == (&new.protocol.family, &new.ifaces, new.slot) && params(self) == params(new)
+    }
+}
 
 type Session = Arc<Mutex<Option<Box<dyn Driver>>>>;
 
@@ -203,7 +210,7 @@ impl Engine {
             let hs: Vec<_> = list
                 .into_iter()
                 .map(|(d, b, wb)| {
-                    let same = b.is_some() && old.binds.get(&d.id) == b.as_ref();
+                    let same = old.binds.get(&d.id).zip(b.as_ref()).is_some_and(|(o, n)| o.same(n));
                     let session = if same { old.sessions.get(&d.id).cloned() } else { None }.unwrap_or_default();
                     let prev = old.devices.iter().find(|o| o.id == d.id);
                     let monitors = &monitors;
@@ -325,7 +332,7 @@ impl Engine {
                 let wants = |d: &&Device| d.connected && d.battery.is_none() && s.binds.get(&d.id).is_some_and(|b| chico_protocols::announces(&b.protocol.family));
                 let unnamed = |d: &Device| {
                     let passive = d.protocol.as_deref().is_some_and(chico_protocols::passive);
-                    if passive { self.store.device_data(&d.id)["told"].is_null() } else { !matches!(d.identification, Identification::Device | Identification::User) }
+                    if passive { self.store.device_data(&d.id)["told_code"].is_null() } else { !matches!(d.identification, Identification::Device | Identification::User) }
                 };
                 s.devices.iter().filter(wants).map(|d| (d.id.clone(), unnamed(d))).collect()
             };
@@ -359,14 +366,22 @@ impl Engine {
                 .map(|d| (d.id.clone(), d.connected))
                 .collect()
         };
-        // Mouse que se apresenta sozinho: até dizer o modelo ele não tem ajustes, e pode levar minutos parado.
-        let unnamed: Vec<String> = {
+        // Mouse que se apresenta sozinho: pode levar minutos parado até dizer o modelo. Enquanto não houver
+        // ajustes, continua ouvindo; a ficha é refeita quando eles surgem ou quando o motivo de faltarem muda.
+        let bare: Vec<(String, Option<String>)> = {
             let s = self.state.lock();
             let passive = |d: &&Device| d.connected && s.binds.get(&d.id).is_some_and(|b| chico_protocols::passive(&b.protocol.family));
-            s.devices.iter().filter(passive).map(|d| d.id.clone()).filter(|id| self.store.device_data(id)["told"].is_null()).collect()
+            let empty = |d: &&Device| s.controls.get(&d.id).is_none_or(|c| c.is_empty());
+            s.devices.iter().filter(passive).filter(empty).map(|d| (d.id.clone(), d.note.clone())).collect()
         };
-        for id in unnamed {
-            if self.with(&id, |x| x.info()).is_ok_and(|i| i.name.is_some()) {
+        for (id, note) in bare {
+            let mut why = None;
+            let r = self.with(&id, |x| {
+                let c = x.controls();
+                why = x.trouble();
+                c
+            });
+            if r.is_ok_and(|c| !c.is_empty()) || why.is_some() && why != note {
                 return self.refresh();
             }
         }
@@ -416,25 +431,33 @@ impl Engine {
                 bind = Some(Bind { protocol: p, ifaces: d.interfaces.clone(), slot: None });
             }
         }
-        if passive(&bind) && d.connected {
-            let name = self.session(bind.as_ref().unwrap(), &session, |x| x.info()).ok().and_then(|i| i.name).or_else(|| told.clone());
-            if let Some(n) = name {
-                if told.as_ref() != Some(&n) {
-                    let _ = self.store.patch_device(&d.id, json!({"told": n}));
+        // Vale já na abertura da sessão: assim os ajustes aparecem mesmo com o mouse dormindo.
+        if passive(&bind)
+            && let Some(b) = &mut bind
+        {
+            for k in ["told", "told_code"] {
+                if !data[k].is_null() {
+                    b.protocol.params.insert(k.into(), data[k].clone());
                 }
+            }
+        }
+        if passive(&bind) && d.connected {
+            let said = self.session(bind.as_ref().unwrap(), &session, |x| x.info()).unwrap_or_default();
+            if let Some(c) = said.code {
+                let code = format!("{} {c:02X}", tr("código"));
+                d.announced = Some(said.name.as_ref().map_or(code.clone(), |n| format!("{n} ({code})")));
+                if data["told_code"] != json!(c) {
+                    let _ = self.store.patch_device(&d.id, json!({"told": said.name, "told_code": c}));
+                    bind.as_mut().unwrap().protocol.params.insert("told_code".into(), json!(c));
+                }
+            }
+            if let Some(n) = said.name.or_else(|| told.clone()) {
                 // Quem escolheu o modelo à mão manda mais que o código recebido.
                 if d.identification != Identification::User {
                     d.model = n;
                     d.identification = Identification::Device;
                 }
             }
-        }
-        // O que o mouse disse de si vale para a próxima sessão, mesmo que ele esteja dormindo ao abrir.
-        if passive(&bind)
-            && let Some(n) = self.store.device_data(&d.id)["told"].as_str()
-            && let Some(b) = &mut bind
-        {
-            b.protocol.params.insert("told".into(), json!(n));
         }
         let entry = self.catalog.devices.iter().find(|e| e.name == d.model && Some(e.vid) == d.vid);
         // Receptor de várias marcas: só com o modelo se sabe de quem é o aparelho.
@@ -446,6 +469,7 @@ impl Engine {
             d.note = e.note.clone();
         }
         let mut controls = vec![];
+        let mut why = None;
         if let Some(b) = bind.as_ref().filter(|_| d.connected) {
             let r = self.session(b, &session, |x| {
                 let info = x.info().unwrap_or_else(|e| {
@@ -461,7 +485,9 @@ impl Engine {
                 // Bateria e ajustes são lidos à parte: a falha de um não esconde o outro.
                 let battery = x.battery();
                 x.recall(data["written"].as_object().unwrap_or(&Map::new()));
-                match (battery, x.controls()) {
+                let controls = x.controls();
+                why = x.trouble();
+                match (battery, controls) {
                     (Err(e), Err(_)) => Err(e),
                     (b, c) => {
                         for e in [b.as_ref().err(), c.as_ref().err()].into_iter().flatten() {
@@ -476,6 +502,9 @@ impl Engine {
                     d.battery = bat.map(|battery| BatteryReading { battery, at: now_ms(), source: "protocol".into() });
                     d.level = level(entry, !c.is_empty() || bat.is_some(), true);
                     controls = c;
+                    if controls.is_empty() && why.is_some() {
+                        d.note = why;
+                    }
                 }
                 Err(e) => {
                     log::warn!("{}: {e}", d.model);

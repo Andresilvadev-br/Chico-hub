@@ -27,6 +27,8 @@ export interface Device {
   pid: number | null;
   serial: string | null;
   firmware: string | null;
+  /** Como o próprio aparelho se apresentou, com o código que manda. */
+  announced?: string | null;
   protocol: string | null;
   driver: { description: string | null; provider: string | null; version: string | null; date: string | null; inf: string | null; problem: number };
 }

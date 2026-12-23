@@ -41,6 +41,7 @@
   const SOURCE = { device: "Informado pelo próprio aparelho", catalog: "Catálogo do CHICO HUB", system: "Nome dado pelo Windows", user: "Confirmado por você", ambiguous: "Mais de um modelo possível" };
   const facts = $derived(([
     ["Identificação", t(SOURCE[device.identification])],
+    ["O aparelho diz ser", device.announced ?? null],
     ["VID:PID", device.vid === null ? null : `${hex(device.vid)}:${hex(device.pid)}`],
     ["Firmware", device.firmware],
     ["Número de série", device.serial],

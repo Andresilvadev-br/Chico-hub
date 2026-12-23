@@ -409,6 +409,37 @@ fn delux_moved_later_gets_its_controls() {
     assert_eq!(d["battery"]["percent"], 64);
 }
 
+/// O receptor de 8000 Hz serve a vários códigos: cada um recebe o seu, e o motivo de faltar ajuste aparece.
+#[test]
+fn delux_8k_is_adjustable_and_survives_a_restart() {
+    let (o, i, h) = sim::delux(0xFA65);
+    let l = lab(o.clone(), i.clone(), "2.4G Wireless Receiver");
+    let id = first(&l)["id"].clone();
+    call(&l, "devices.patch", json!({"device": id, "patch": {"model": "M900 Pro"}})).unwrap();
+    assert!(first(&l)["note"].as_str().unwrap().contains("Mexa nele"));
+    let mut tries = BTreeMap::new();
+    o.push(&[3, 0x32, 0x40, 1, 64]);
+    l.e.wake(&mut tries);
+    let d = first(&l);
+    assert!(d["note"].as_str().unwrap().contains("código 32") && d["announced"] == "M800 Pro (código 32)", "{d}");
+    o.push(&[3, 0x3F, 0x40, 1, 64]);
+    l.e.wake(&mut tries);
+    let d = first(&l);
+    assert_eq!((d["model"].as_str(), d["announced"].as_str()), (Some("M900 Pro"), Some("M900 Pro 8K (código 3F)")));
+    assert!(d["groups"].as_array().unwrap().contains(&json!("sensor")), "{d}");
+    // Outro aviso do Windows não encerra a conversa nem apaga os ajustes.
+    l.e.refresh();
+    l.e.refresh();
+    assert!(first(&l)["groups"].as_array().unwrap().contains(&json!("sensor")));
+    // Reabrir com o mouse calado: a sessão nova já sabe quem ele é.
+    l.e.state.lock().sessions.clear();
+    l.e.refresh();
+    let d = first(&l);
+    assert!(d["groups"].as_array().unwrap().contains(&json!("sensor")), "{d}");
+    assert!(!call(&l, "devices.controls", json!({"device": id})).unwrap().as_array().unwrap().is_empty());
+    assert!(h.lock().sent.is_empty());
+}
+
 /// O mouse não deixa ler o que tem gravado: a primeira gravação leva tudo, as seguintes só o que mudou.
 #[test]
 fn delux_is_adjusted_and_remembered() {
@@ -428,9 +459,9 @@ fn delux_is_adjusted_and_remembered() {
     assert!(apply(json!({"lod": 2})).is_err() && h.lock().sent.is_empty(), "sozinho, levaria valores inventados junto");
     let all: Map<String, Value> = c.as_array().unwrap().iter().map(|c| (c["id"].as_str().unwrap().into(), c["factory"].clone())).collect();
     assert!(apply(json!(all)).unwrap().as_array().unwrap().iter().all(|c| !c["value"].is_null()));
-    assert_eq!(h.lock().sent.len(), 3);
+    assert_eq!(h.lock().sent.len(), 4, "abertura e três pacotes");
     assert_eq!(value(&apply(json!({"lod": 2})).unwrap(), "lod"), 2);
-    assert_eq!(h.lock().sent.len(), 4);
+    assert_eq!(h.lock().sent.len(), 6);
     assert!(call(&l, "devices.restore", json!({"device": id})).is_ok());
     assert_eq!(value(&read(), "lod"), 1);
     // Falha no meio: o que chegou fica lembrado, o que não chegou não.

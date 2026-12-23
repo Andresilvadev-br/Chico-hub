@@ -123,7 +123,7 @@ export function sample(): Api {
   // ?aparelho=marca|modelo|tipo|formato|cor abre só esse aparelho, para conferir um modelo específico.
   const one = q.get("aparelho")?.split("|");
   if (one) snap.devices = [dev({ id: one[2] === "keyboard" ? "kb" : "mouse", vendor: one[0]!, model: one[1]!, kind: one[2] as Device["kind"], layout: (one[3] || undefined) as Device["layout"], finish: (one[4] || "black") as Device["finish"], groups: one[2] === "mouse" && !q.has("sistema") ? ["sensor", "memory"] : [], ...(q.has("sistema") ? { identification: "system" as const, vid: 0x1234, pid: 1 } : {}) })];
-  if (one?.[1] === "M900 Pro") { controls.mouse = m900; snap.devices[0]!.groups = ["sensor", "buttons", "power"]; }
+  if (one?.[1] === "M900 Pro") { controls.mouse = m900; Object.assign(snap.devices[0]!, { groups: ["sensor", "buttons", "power"], announced: "M900 Pro 8K (código 3F)" }); }
   if (q.has("nivel")) Object.assign(settings, { quality: q.get("nivel") });
   const before = new Map<string, Pick<Device, "vendor" | "model" | "identification">>();
   const subs = new Map<string, Set<(v: never) => void>>();

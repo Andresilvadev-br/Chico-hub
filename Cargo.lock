@@ -484,7 +484,7 @@ dependencies = [
 
 [[package]]
 name = "chico-core"
-version = "0.3.6"
+version = "0.3.7"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",
@@ -502,7 +502,7 @@ dependencies = [
 
 [[package]]
 name = "chico-engine"
-version = "0.3.6"
+version = "0.3.7"
 dependencies = [
  "base64 0.22.1",
  "chico-core",
@@ -517,7 +517,7 @@ dependencies = [
 
 [[package]]
 name = "chico-hub"
-version = "0.3.6"
+version = "0.3.7"
 dependencies = [
  "chico-core",
  "chico-engine",
@@ -534,7 +534,7 @@ dependencies = [
 
 [[package]]
 name = "chico-platform"
-version = "0.3.6"
+version = "0.3.7"
 dependencies = [
  "chico-core",
  "chico-protocols",
@@ -554,7 +554,7 @@ dependencies = [
 
 [[package]]
 name = "chico-protocols"
-version = "0.3.6"
+version = "0.3.7"
 dependencies = [
  "chico-core",
  "chico-protocols",

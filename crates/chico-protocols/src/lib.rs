@@ -40,6 +40,8 @@ pub struct Info {
     pub firmware: Option<String>,
     pub serial: Option<String>,
     pub hardware: Option<String>,
+    /// Código de modelo que o aparelho manda de si, quando o protocolo tem um.
+    pub code: Option<u8>,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
@@ -65,6 +67,10 @@ pub trait Driver: Send {
     }
     /// Conjunto completo que o aparelho deve ter, para quem não deixa ler e recebe vários ajustes num pacote só.
     fn recall(&mut self, _values: &serde_json::Map<String, Value>) {}
+    /// Por que não há ajustes agora, em palavras para quem usa.
+    fn trouble(&self) -> Option<String> {
+        None
+    }
     /// Recebe apenas valores que passaram por `Control::validate`.
     fn set(&mut self, id: &str, value: &Value) -> Result<()>;
     fn zones(&mut self) -> Result<Vec<Zone>> {
